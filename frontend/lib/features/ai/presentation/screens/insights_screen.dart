@@ -44,8 +44,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
             b.categoryId == s.categoryId &&
             b.walletId == null &&
             b.currency == p.currency &&
-            b.month.year == month.year &&
-            b.month.month == month.month)
+            p.budgetMatchesPeriod(b, month, DateTime(month.year, month.month + 1, 0)))
         .firstOrNull;
     attempt(context, () {
       p.saveBudget(MoneyBudget(

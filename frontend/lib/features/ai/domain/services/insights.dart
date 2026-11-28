@@ -36,6 +36,8 @@ class FinanceInsights {
 
   DateTime get _monthStart => DateTime(now.year, now.month);
   int get _daysInMonth => DateTime(now.year, now.month + 1, 0).day;
+  MoneyBudget? get _monthlyBudget =>
+      p.overallBudgetForPeriod(_monthStart, DateTime(now.year, now.month + 1, 0), income: false);
 
   SpendForecast forecast() {
     final srv = server;
@@ -46,7 +48,7 @@ class FinanceInsights {
           dailyAverage:
               (srv.daysLeft > 0 ? (srv.projected - srv.spent) / srv.daysLeft : srv.spent / now.day).roundToDouble(),
           daysLeft: srv.daysLeft,
-          target: p.overallBudget(now, income: false)?.amount);
+          target: _monthlyBudget?.amount);
     }
     final spent = p.total(now, income: false);
     final elapsed = now.day;
@@ -64,7 +66,7 @@ class FinanceInsights {
     final histDaily = months == 0 ? thisDaily : history / months;
     final w = math.min(1.0, elapsed / 15);
     final daily = w * thisDaily + (1 - w) * histDaily;
-    final target = p.overallBudget(now, income: false)?.amount;
+    final target = _monthlyBudget?.amount;
     return SpendForecast(
         spent: spent,
         projected: (spent + daily * daysLeft).roundToDouble(),
@@ -116,21 +118,20 @@ class FinanceInsights {
       }
     }
 
-    for (final b in p.budgets.where((b) =>
-        b.categoryId != null &&
-        !p.budgetIncome(b) &&
-        b.currency == p.currency &&
-        b.month.year == now.year &&
-        b.month.month == now.month)) {
+    for (final b in p.budgets.where(
+        (b) => b.categoryId != null && !p.budgetIncome(b) && b.currency == p.currency && p.budgetCoversDate(b, now))) {
       final used = p.used(b) / b.amount;
       final name = p.category(b.categoryId)?.name ?? '';
+      final elapsed = DateTime(now.year, now.month, now.day).difference(b.periodStart).inDays + 1;
+      final days = b.periodEnd.difference(b.periodStart).inDays + 1;
+      final periodProgress = elapsed / days;
       if (used > 1) {
         out.add(Insight(
             InsightLevel.danger, 'Đã vượt ngân sách $name', 'Đã dùng ${(used * 100).round()}% hạn mức ${_m(b.amount)}.',
             categoryId: b.categoryId));
-      } else if (used > ratio + .2 && used > .5) {
+      } else if (used > periodProgress + .2 && used > .5) {
         out.add(Insight(InsightLevel.warning, 'Ngân sách $name đang tiêu nhanh',
-            'Đã dùng ${(used * 100).round()}% hạn mức trong khi mới qua ${(ratio * 100).round()}% tháng. Có thể chi tối đa ${_m((b.amount - p.used(b)) / math.max(1, _daysInMonth - now.day))}/ngày.',
+            'Đã dùng ${(used * 100).round()}% hạn mức trong khi mới qua ${(periodProgress * 100).round()}% kỳ. Có thể chi tối đa ${_m((b.amount - p.used(b)) / math.max(1, b.periodEnd.difference(DateTime(now.year, now.month, now.day)).inDays + 1))}/ngày.',
             categoryId: b.categoryId));
       }
     }

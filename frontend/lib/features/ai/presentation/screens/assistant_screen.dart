@@ -188,8 +188,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
       final month = DateTime.tryParse('${d['month']}') ?? DateTime.now();
       final m = DateTime(month.year, month.month);
       final existing = p.budgets
-          .where(
-              (b) => b.categoryId == d['categoryId'] && b.walletId == null && b.currency == p.currency && b.month == m)
+          .where((b) =>
+              b.categoryId == d['categoryId'] &&
+              b.walletId == null &&
+              b.currency == p.currency &&
+              p.budgetMatchesPeriod(b, m, DateTime(m.year, m.month + 1, 0)))
           .firstOrNull;
       final saved = await attempt(context, () {
         p.saveBudget(MoneyBudget(

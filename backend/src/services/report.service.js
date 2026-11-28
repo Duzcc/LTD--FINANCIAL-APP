@@ -43,7 +43,7 @@ async function dashboard(user, query) {
     wallets,
     expenseByCategory,
     budgets: state.budgets
-      .filter((b) => b.currency === currency && L.sameMonth(L.monthValue(b.month), month))
+      .filter((b) => b.currency === currency && L.budgetOverlapsMonth(b, month))
       .map((b) => ({ ...b, used: L.used(state, b) })),
     debt: {
       payable: L.outstanding(state, { borrowed: true, currency }),

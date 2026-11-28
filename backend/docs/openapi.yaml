@@ -55,7 +55,7 @@ paths:
       - { name: resource, in: path, required: true, schema: { type: string, enum: [wallets, categories, people, transactions, budgets, recurring] } }
     get:
       tags: [resources]
-      summary: Danh sách (giao dịch hỗ trợ lọc from, to, kind, walletId, categoryId, personId, q)
+      summary: Danh sách (giao dịch hỗ trợ lọc from, to, kind, walletId, categoryId, personId, q; ngân sách nhận month hoặc startDate/endDate và mặc định cả tháng)
       responses: { '200': { description: OK } }
     post: { tags: [resources], summary: Tạo mới, responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' } } }
   /api/{resource}/{id}:

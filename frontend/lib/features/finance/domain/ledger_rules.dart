@@ -149,20 +149,50 @@ mixin LedgerRules on LedgerQueries {
     if (!b.amount.isFinite || b.amount <= 0 || (b.categoryId != null && category(b.categoryId) == null)) {
       return 'Nhập mục tiêu lớn hơn 0 và chọn danh mục.';
     }
+    if ((b.startDate == null) != (b.endDate == null)) {
+      return 'Vui lòng chọn đủ ngày bắt đầu và ngày kết thúc.';
+    }
+    if (b.periodEnd.isBefore(b.periodStart)) {
+      return 'Ngày kết thúc phải sau ngày bắt đầu.';
+    }
     if (b.walletId != null && findWallet(b.walletId)?.currency != b.currency) {
       return 'Tiền tệ không khớp với ví.';
     }
+    final start = b.periodStart;
+    final end = b.periodEnd;
     final overlaps = budgets.any((v) =>
         v.id != b.id &&
         v.categoryId == b.categoryId &&
         budgetIncome(v) == budgetIncome(b) &&
         (v.walletId == b.walletId || v.walletId == null || b.walletId == null) &&
         v.currency == b.currency &&
-        v.month.year == b.month.year &&
-        v.month.month == b.month.month);
-    if (!overlaps) return null;
-    return b.categoryId == null
-        ? 'Mục tiêu tổng của tháng này đã tồn tại.'
-        : 'Mục tiêu cho danh mục và ví trong tháng này đã tồn tại.';
+        !v.periodStart.isAfter(end) &&
+        !start.isAfter(v.periodEnd));
+    if (overlaps) {
+      return b.categoryId == null
+          ? 'Mục tiêu tổng trong khoảng thời gian này đã tồn tại.'
+          : 'Mục tiêu cho danh mục và ví trong khoảng thời gian này đã tồn tại.';
+    }
+
+    bool sameBudgetPeriod(MoneyBudget budget) =>
+        budget.id != b.id &&
+        budget.currency == b.currency &&
+        budgetIncome(budget) == budgetIncome(b) &&
+        budget.periodStart == start &&
+        budget.periodEnd == end;
+    final categoryTotal = budgets
+        .where((budget) => budget.categoryId != null && sameBudgetPeriod(budget))
+        .fold(0.0, (total, budget) => total + budget.amount);
+    if (b.categoryId == null && categoryTotal > b.amount) {
+      return 'Mục tiêu tháng không được thấp hơn tổng mục tiêu danh mục.';
+    }
+    if (b.categoryId != null) {
+      for (final overall in budgets) {
+        if (overall.categoryId == null && sameBudgetPeriod(overall) && categoryTotal + b.amount > overall.amount) {
+          return 'Tổng mục tiêu danh mục không được vượt quá mục tiêu tháng.';
+        }
+      }
+    }
+    return null;
   }
 }

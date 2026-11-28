@@ -34,7 +34,6 @@ function buildSnapshot(state, user, { maxTransactions = 15000, now = new Date() 
       excluded: Boolean(e.excluded),
     });
   }
-  const thisMonth = L.monthStart(now);
   return {
     currency: user.currency || 'VND',
     now: localIso(now),
@@ -52,7 +51,7 @@ function buildSnapshot(state, user, { maxTransactions = 15000, now = new Date() 
     people: state.people.map((p) => ({ id: p.id, name: p.name })),
     transactions,
     budgets: state.budgets
-      .filter((b) => L.sameMonth(L.monthValue(b.month), thisMonth))
+      .filter((b) => L.budgetCoversDate(b, now))
       .map((b) => ({
         id: b.id,
         categoryId: b.categoryId || null,

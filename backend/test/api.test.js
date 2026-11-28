@@ -306,6 +306,15 @@ test('Danh mục, ngân sách và báo cáo', async () => {
   });
   assert.equal(r.status, 201);
   assert.equal(r.body.used, 80000);
+  assert.equal(r.body.startDate, '2026-10-01', 'ngân sách tháng mặc định từ ngày đầu tháng');
+  assert.equal(r.body.endDate, '2026-10-31', 'ngân sách tháng mặc định đến ngày cuối tháng');
+  r = await auth(api().post('/api/budgets')).send({
+    categoryId: null,
+    month: '2026-10-01',
+    amount: 199999,
+    currency: 'VND',
+  });
+  assert.equal(r.status, 409, 'mục tiêu tháng không được thấp hơn tổng mục tiêu danh mục');
   r = await auth(api().post('/api/budgets')).send({
     categoryId: 'food',
     walletId: 'cash',
@@ -322,13 +331,80 @@ test('Danh mục, ngân sách và báo cáo', async () => {
     currency: 'VND',
   });
   assert.equal(r.status, 201, 'mục tiêu tổng tháng');
+  r = await auth(api().post('/api/budgets')).send({
+    categoryId: 'coffee',
+    month: '2026-10-01',
+    amount: 2800001,
+    currency: 'VND',
+  });
+  assert.equal(r.status, 409, 'tổng mục tiêu danh mục không được vượt mục tiêu tháng');
+  for (const [id, date, amount] of [
+    ['range-start', '2026-11-01', 10000],
+    ['range-end', '2026-11-10', 20000],
+    ['range-outside', '2026-11-11', 30000],
+  ]) {
+    r = await auth(api().post('/api/transactions')).send({
+      id,
+      kind: 'expense',
+      amount,
+      walletId: 'cash',
+      categoryId: 'food',
+      date,
+    });
+    assert.equal(r.status, 201);
+  }
+  r = await auth(api().post('/api/budgets')).send({
+    id: 'nov-food-first',
+    categoryId: 'food',
+    month: '2026-11-01',
+    startDate: '2026-11-01',
+    endDate: '2026-11-10',
+    amount: 50000,
+    currency: 'VND',
+  });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.used, 30000, 'tính cả hai đầu và không tính giao dịch ngoài kỳ');
+  assert.equal(r.body.startDate, '2026-11-01');
+  assert.equal(r.body.endDate, '2026-11-10');
+  r = await auth(api().post('/api/budgets')).send({
+    id: 'nov-food-next',
+    categoryId: 'food',
+    month: '2026-11-11',
+    startDate: '2026-11-11',
+    endDate: '2026-11-20',
+    amount: 50000,
+    currency: 'VND',
+  });
+  assert.equal(r.status, 201, 'cho phép cùng danh mục ở kỳ không chồng lấn');
+  r = await auth(api().post('/api/budgets')).send({
+    id: 'nov-food-overlap',
+    categoryId: 'food',
+    month: '2026-11-10',
+    startDate: '2026-11-10',
+    endDate: '2026-11-12',
+    amount: 50000,
+    currency: 'VND',
+  });
+  assert.equal(r.status, 409, 'từ chối kỳ ngày bị chồng lấn');
+  r = await auth(api().post('/api/budgets')).send({
+    categoryId: 'food',
+    month: '2026-11-01',
+    startDate: '2026-11-01',
+    amount: 50000,
+    currency: 'VND',
+  });
+  assert.equal(r.status, 400, 'bắt buộc gửi đủ hai đầu kỳ');
+  r = await auth(api().get('/api/budgets?month=2026-11-01'));
+  assert.equal(r.body.items.length, 2, 'lọc ngân sách theo tháng bao gồm các kỳ giao nhau');
+  r = await auth(api().get('/api/reports/dashboard?month=2026-11-01'));
+  assert.equal(r.body.budgets.length, 2, 'báo cáo tháng có các ngân sách trong kỳ');
   r = await auth(api().delete('/api/categories/food'));
   assert.equal(r.status, 409);
   r = await auth(api().delete('/api/categories/coffee'));
   assert.equal(r.status, 204);
   r = await auth(api().get('/api/reports/dashboard?month=2026-10-01'));
   assert.equal(r.body.expense, 80000);
-  assert.equal(r.body.totalBalance, 1000000 - 80000 - 100000 + 40000);
+  assert.equal(r.body.totalBalance, 1000000 - 80000 - 100000 + 40000 - 60000);
   assert.equal(r.body.budgets.length, 2);
   r = await auth(api().get('/api/reports/summary?from=2026-10-01&to=2026-10-31T23:59:59'));
   assert.equal(r.body.series[0].expense, 80000);

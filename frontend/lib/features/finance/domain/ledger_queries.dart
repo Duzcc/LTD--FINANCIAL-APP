@@ -93,16 +93,37 @@ mixin LedgerQueries {
 
   bool budgetIncome(MoneyBudget b) => b.categoryId == null ? b.income : category(b.categoryId)?.income ?? false;
 
+  bool budgetCoversDate(MoneyBudget b, DateTime date) {
+    final day = DateTime(date.year, date.month, date.day);
+    return !day.isBefore(b.periodStart) && !day.isAfter(b.periodEnd);
+  }
+
+  bool budgetMatchesPeriod(MoneyBudget b, DateTime start, DateTime end) =>
+      b.periodStart == DateTime(start.year, start.month, start.day) &&
+      b.periodEnd == DateTime(end.year, end.month, end.day);
+
   double used(MoneyBudget b) =>
-      total(b.month, income: budgetIncome(b), walletId: b.walletId, categoryId: b.categoryId, unit: b.currency);
+      sumBetween(b.periodStart, DateTime(b.periodEnd.year, b.periodEnd.month, b.periodEnd.day + 1),
+          income: budgetIncome(b), walletId: b.walletId, categoryId: b.categoryId, unit: b.currency);
+
+  MoneyBudget? overallBudgetForPeriod(DateTime start, DateTime end, {required bool income, String? unit}) {
+    for (final b in budgets) {
+      if (b.categoryId == null &&
+          b.income == income &&
+          b.currency == (unit ?? currency) &&
+          budgetMatchesPeriod(b, start, end)) {
+        return b;
+      }
+    }
+    return null;
+  }
 
   MoneyBudget? overallBudget(DateTime month, {required bool income, String? unit}) {
     for (final b in budgets) {
       if (b.categoryId == null &&
           b.income == income &&
           b.currency == (unit ?? currency) &&
-          b.month.year == month.year &&
-          b.month.month == month.month) {
+          budgetCoversDate(b, month)) {
         return b;
       }
     }

@@ -116,7 +116,7 @@ function filterItems(key, items, query) {
   if (key === 'categories' && query.income !== undefined) return items.filter((c) => String(c.income) === query.income);
   if (key === 'budgets' && query.month) {
     const month = L.monthValue(query.month);
-    return items.filter((b) => L.sameMonth(L.monthValue(b.month), month));
+    return items.filter((b) => L.budgetOverlapsMonth(b, month));
   }
   return items;
 }

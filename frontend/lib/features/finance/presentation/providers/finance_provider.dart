@@ -496,8 +496,12 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
   }
 
   int copyBudgets(DateTime from, DateTime to, {String? unit}) {
-    final source = _budgets
-        .where((b) => b.month.year == from.year && b.month.month == from.month && b.currency == (unit ?? currency));
+    final source = _budgets.where((b) =>
+        b.month.year == from.year &&
+        b.month.month == from.month &&
+        b.periodStart == DateTime(from.year, from.month) &&
+        b.periodEnd == DateTime(from.year, from.month + 1, 0) &&
+        b.currency == (unit ?? currency));
     var count = 0;
     for (final b in source.toList()) {
       final copy = MoneyBudget(
