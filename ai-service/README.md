@@ -33,7 +33,7 @@ make setup          # tạo .venv và cài thư viện (Python ≥ 3.11)
 make train          # sinh dữ liệu + huấn luyện + đánh giá -> artifacts/ (≈ 1 phút)
 cp .env.example .env
 make dev            # http://localhost:8000
-make test           # 64 bài kiểm thử
+make test
 python -m ml.evaluate_receipts --n 100   # đánh giá đọc hóa đơn (cần Tesseract hoặc macOS)
 ```
 
@@ -41,13 +41,54 @@ Khi khởi động, nếu thiếu mô hình hoặc mô hình được huấn luy
 
 ### Bật trợ lý LLM (tùy chọn)
 
-- **Claude**: `LLM_PROVIDER=anthropic`, `LLM_API_KEY`, `LLM_MODEL`.
-- **Mô hình mở chạy cục bộ (miễn phí, riêng tư)**: cài [Ollama](https://ollama.com), `ollama pull qwen2.5:7b`, rồi
-  `LLM_PROVIDER=openai`, `LLM_BASE_URL=http://localhost:11434/v1`, `LLM_MODEL=qwen2.5:7b`.
+Nguyên tắc: **dữ liệu nằm ở MongoDB, số liệu do code tính, LLM chỉ chọn công cụ và diễn giải.**
+Không bật LLM, trợ lý vẫn trả lời bằng luật và các mô hình học máy nhẹ, nên chạy được trên máy chủ miễn phí.
 
-LLM **không thấy toàn bộ dữ liệu**: nó gọi 10 công cụ (`get_overview`, `forecast_month`, `get_budget_status`, `get_debts`,
-`get_anomalies`, `recommend_budgets`, `propose_transaction`, `propose_budget`…) để lấy đúng con số cần thiết.
-Các công cụ `propose_*` chỉ tạo **đề xuất** — người dùng phải bấm *Xác nhận* trên ứng dụng (human-in-the-loop).
+- **Qwen2.5 chạy trên máy qua Ollama (miễn phí, dữ liệu không ra ngoài)**: cài [Ollama](https://ollama.com),
+  `ollama pull qwen2.5:3b`, rồi đặt `LLM_PROVIDER=ollama` (mặc định dùng `qwen2.5:3b` tại `http://localhost:11434/v1`;
+  máy mạnh có thể đổi `LLM_MODEL=qwen2.5:7b`).
+- **Claude**: `LLM_PROVIDER=anthropic`, `LLM_API_KEY`, `LLM_MODEL`.
+- **Máy chủ khác theo chuẩn OpenAI**: `LLM_PROVIDER=openai`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`.
+
+LLM **không thấy toàn bộ dữ liệu**: nó gọi 13 công cụ (`get_overview`, `get_category_spending`, `find_transactions`,
+`forecast_month`, `get_budget_status`, `get_debts`, `get_anomalies`, `recommend_budgets`, `simulate_saving`, `spending_habits`,
+`propose_transaction`, `propose_budget`…) để lấy đúng con số cần thiết.
+
+- `simulate_saving`: tính tiền tiết kiệm **tiềm năng** khi bớt một khoản (giảm 10/20/30%, giảm số lần mua mỗi tháng),
+  hoặc bớt chung toàn bộ chi tiêu ("giảm chi 20%")
+  từ lịch sử 30 ngày; LLM chỉ diễn giải kết quả. Số lần hoặc % người dùng nói trong câu hỏi được lấy thẳng từ câu hỏi,
+  mô hình nhỏ không đổi được "xuống 5 lần" thành "giảm 50%".
+- `spending_habits`: chi theo buổi trong ngày, theo thứ trong tuần, ngày thường so với cuối tuần (90 ngày).
+- **Chặn số bịa**: mọi số tiền trong câu trả lời của LLM phải có trong kết quả công cụ (cho phép làm tròn).
+  Có số lạ thì bỏ câu trả lời đó và trả lời bằng luật (`fallbackReason: unverified_numbers`).
+- **Kiểm tra chéo công cụ**: câu hỏi có dấu hiệu rõ (mô phỏng, thói quen, ghi giao dịch có số tiền, danh mục, ngân sách,
+  dự báo, bất thường, nợ) bắt buộc gọi đúng công cụ tương ứng;
+  gọi nhầm thì lùi về luật (`wrong_tool`), không tra dữ liệu thì cũng lùi về luật (`no_tool_used`).
+- Câu trả lời nhắc tên công cụ/tham số ("thiếu tham số end") bị bỏ (`leaked_internals`).
+- Cả lượt hỏi LLM tối đa `LLM_TOTAL_SECONDS` (mặc định 25 giây, ngắn hơn 30 giây chờ của backend); quá thì trả lời bằng luật
+  (`llm_timeout`), app không bị báo lỗi.
+- Các công cụ `propose_*` chỉ tạo **đề xuất**, người dùng phải bấm *Xác nhận* trên ứng dụng.
+
+### Đánh giá trợ lý
+
+`ml/data/assistant_eval.py` có 55 câu hỏi tiếng Việt, gán nhãn công cụ cần gọi.
+
+```bash
+python -m ml.evaluate_assistant          # trợ lý luật: tỷ lệ chọn đúng việc
+python -m ml.evaluate_assistant --llm    # mô hình đang cấu hình: chọn đúng công cụ, số lần lùi về luật, thời gian
+```
+
+Kết quả với Qwen2.5 3B qua Ollama (máy Mac, 55 câu):
+
+| Chỉ số | Kết quả |
+|---|---|
+| Gọi đúng công cụ (kể cả lùi về luật) | 55/55 |
+| Qwen tự trả lời | 40–45/55 tùy lần chạy |
+| Lùi về luật (lần chạy cuối) | 9 câu Qwen không tra dữ liệu, 3 câu có số không khớp, 2 câu nhắc tên công cụ, 1 câu gọi nhầm |
+| Thời gian trả lời (trung vị) | 2,2 giây |
+
+Hai điều chỉnh giúp mô hình nhỏ đọc đúng số: đưa số tiền cho LLM dưới dạng chuỗi `18.000.000đ` thay vì số nguyên dài
+(số câu bị chặn vì số sai giảm từ 13 xuống 2), và mỗi kết quả mô phỏng có sẵn câu tóm tắt chỉ chứa phương án người dùng hỏi.
 
 ## Cấu trúc
 
@@ -60,7 +101,7 @@ ai-service/
 │   ├── schemas/                # hợp đồng dữ liệu (pydantic, camelCase)
 │   ├── nlp/                    # chuẩn hóa tiếng Việt, trích xuất thực thể
 │   └── services/               # categorizer, parser, forecaster, anomaly, budget, receipt, search
-│       └── llm/                # providers (Anthropic, OpenAI-compatible), tools, rules, assistant
+│       └── llm/                # providers (Anthropic, OpenAI-compatible, Ollama), tools, rules, assistant
 ├── ml/
 │   ├── data/                   # từ vựng, bộ sinh dữ liệu, tập đánh giá viết tay
 │   ├── pipelines.py · train.py # huấn luyện + GridSearch + báo cáo
