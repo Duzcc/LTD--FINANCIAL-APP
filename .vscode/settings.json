@@ -1,4 +1,0 @@
-{
-    "python.terminal.useEnvFile": true,
-    "java.compile.nullAnalysis.mode": "automatic"
-}

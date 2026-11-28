@@ -46,3 +46,5 @@ tool/*.tgz
 
 # bản cài để chia sẻ, không đưa lên git
 dist/
+
+.vscode/
