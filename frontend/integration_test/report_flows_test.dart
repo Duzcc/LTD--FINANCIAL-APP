@@ -121,12 +121,14 @@ void main() {
     expect(find.text('Tên ví đã tồn tại. Vui lòng đặt tên khác.'), findsOneWidget);
     await type(t, field('Tên ví'), 'Heo đất');
     await tapText(t, 'Ví tiết kiệm');
+    await type(t, field('Số tiền ban đầu'), '0');
     await type(t, field('Mục tiêu tiết kiệm'), '10000000');
-    await tap(t, find.byKey(const ValueKey('wallet-notify')));
+    await tapText(t, 'Ngày kết thúc');
+    await tapText(t, 'OK');
     await shot(t, 'tao_vi_tiet_kiem');
     await tapText(t, 'Lưu ví');
     final pig = p.wallets.singleWhere((w) => w.name == 'Heo đất');
-    expect((pig.savings, pig.target, pig.notify), (true, 10000000.0, true));
+    expect((pig.savings, pig.target, pig.notify, pig.deadline != null), (true, 10000000.0, false, true));
 
     await tap(t, find.text('Chỉ tính tài sản có thể dùng ngay'));
     await shot(t, 'danh_sach_vi');
@@ -151,7 +153,7 @@ void main() {
     expect(p.balance(cash.id), 300000);
     expect(p.entries.singleWhere((e) => e.walletId == cash.id).excluded, isTrue,
         reason: 'khoản điều chỉnh không tính vào báo cáo');
-    expect(find.text('Số dư cuối mỗi tháng'), findsOneWidget);
+    expect(find.text('Số dư cuối mỗi tháng'), findsNothing);
     await back(t);
 
     await tap(t, find.widgetWithText(WalletCard, 'Heo đất'));

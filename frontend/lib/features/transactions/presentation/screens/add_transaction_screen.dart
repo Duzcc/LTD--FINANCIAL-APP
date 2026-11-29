@@ -51,6 +51,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   late DateTime date = widget.entry?.date ?? widget.initialDate ?? DateTime.now();
   late String? photo = widget.entry?.photo ?? widget.initialPhoto;
   late final String entryId = widget.entry?.id ?? context.read<FinanceProvider>().newId();
+  // Khoản điều chỉnh số dư không có danh mục; sửa lại vẫn giữ nguyên như vậy.
+  late final bool adjustment = widget.entry?.adjustment ?? false;
   late bool categoryTouched = widget.entry != null || widget.initialCategoryId != null;
   String? suggestedCategory;
   late DateTime? dueDate = widget.entry?.dueDate;
@@ -63,7 +65,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     super.initState();
     final p = context.read<FinanceProvider>();
     if (p.findWallet(walletId) == null) walletId = p.wallets.firstOrNull?.id;
-    categoryId ??= p.categories.where((c) => c.income == kind.isIncome).firstOrNull?.id;
+    if (!adjustment) categoryId ??= p.categories.where((c) => c.income == kind.isIncome).firstOrNull?.id;
     initialSignature = signature;
   }
 
@@ -209,14 +211,15 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           amount: value,
           walletId: walletId!,
           destinationId: kind == EntryKind.transfer ? destinationId : null,
-          categoryId: kind.isExpense || kind.isIncome ? categoryId : null,
-          personId: personId,
+          categoryId: (kind.isExpense || kind.isIncome) && !adjustment ? categoryId : null,
+          personId: kind == EntryKind.transfer ? null : personId,
           date: date,
           dueDate: kind.isDebt ? dueDate : null,
           note: note.text.trim(),
           excluded: widget.entry?.excluded ?? false,
           photo: photo,
-          recurringId: widget.entry?.recurringId));
+          recurringId: widget.entry?.recurringId,
+          adjustment: adjustment && (kind.isExpense || kind.isIncome)));
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content:
               Text(widget.entry == null ? 'Đã lưu giao dịch ${kind.label.toLowerCase()}.' : 'Đã cập nhật giao dịch.')));
@@ -345,7 +348,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           onPressed: () =>
                               setState(() => amount.text = formatAmountInput((parseAmount(amount.text) ?? 0) + n)))
                   ]),
-                  if (kind.isExpense || kind.isIncome) ...[
+                  if ((kind.isExpense || kind.isIncome) && !adjustment) ...[
                     SectionTitle(
                         'Danh mục${p.category(categoryId) == null ? '' : ' • ${p.category(categoryId)!.name}'}',
                         action: 'Xem tất cả', onTap: () async {
@@ -443,26 +446,29 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         child: Text(
                             'Chuyển tiền nội bộ chỉ thay đổi số dư hai ví, không tính vào thu nhập hoặc chi tiêu.'))
                   ],
-                  const SizedBox(height: 10),
-                  ListTile(
-                      leading: const RoundIcon(Icons.person_outline),
-                      title: Text(kind.isDebt ? 'Đối tượng (người vay / cho vay)' : 'Đối tượng'),
-                      subtitle: Text(personId == null
-                          ? (kind.isDebt ? 'Bắt buộc với vay / nợ' : 'Chọn người hoặc cửa hàng')
-                          : '${p.personName(personId)}${remaining == null ? '' : ' • ${kind == EntryKind.repay ? 'còn phải trả' : 'còn phải thu'} ${money(remaining, unit)}'}'),
-                      trailing: personId == null
-                          ? const Icon(Icons.chevron_right)
-                          : IconButton(
-                              tooltip: 'Bỏ đối tượng',
-                              onPressed: () => setState(() => personId = null),
-                              icon: const Icon(Icons.clear)),
-                      onTap: () async {
-                        final person =
-                            await openPage<MoneyPerson>(context, SelectPersonScreen(selectedPerson: personId));
-                        if (person != null && mounted) {
-                          setState(() => personId = person.id);
-                        }
-                      }),
+                  // Chuyển tiền chỉ giữa các ví của mình, không gắn đối tượng.
+                  if (kind != EntryKind.transfer) ...[
+                    const SizedBox(height: 10),
+                    ListTile(
+                        leading: const RoundIcon(Icons.person_outline),
+                        title: Text(kind.isDebt ? 'Đối tượng (người vay / cho vay)' : 'Đối tượng'),
+                        subtitle: Text(personId == null
+                            ? (kind.isDebt ? 'Bắt buộc với vay / nợ' : 'Chọn người hoặc cửa hàng')
+                            : '${p.personName(personId)}${remaining == null ? '' : ' • ${kind == EntryKind.repay ? 'còn phải trả' : 'còn phải thu'} ${money(remaining, unit)}'}'),
+                        trailing: personId == null
+                            ? const Icon(Icons.chevron_right)
+                            : IconButton(
+                                tooltip: 'Bỏ đối tượng',
+                                onPressed: () => setState(() => personId = null),
+                                icon: const Icon(Icons.clear)),
+                        onTap: () async {
+                          final person =
+                              await openPage<MoneyPerson>(context, SelectPersonScreen(selectedPerson: personId));
+                          if (person != null && mounted) {
+                            setState(() => personId = person.id);
+                          }
+                        }),
+                  ],
                   if (remaining != null && remaining > 0)
                     Align(
                         alignment: Alignment.centerLeft,

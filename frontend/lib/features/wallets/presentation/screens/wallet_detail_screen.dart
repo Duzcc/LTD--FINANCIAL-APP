@@ -11,7 +11,6 @@ import 'package:finance_app/features/wallets/presentation/screens/create_wallet_
 import 'package:finance_app/features/wallets/presentation/screens/wallets_screen.dart';
 import 'package:finance_app/features/finance/presentation/widgets/entity_icons.dart';
 import 'package:finance_app/features/wallets/presentation/widgets/adjust_balance_sheet.dart';
-import 'package:finance_app/features/wallets/presentation/widgets/balance_history.dart';
 
 class WalletDetailScreen extends StatefulWidget {
   const WalletDetailScreen({super.key, required this.walletId});
@@ -153,8 +152,6 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
                       icon: const Icon(Icons.swap_horiz),
                       label: const Text('Chuyển tiền'))),
             ]),
-          const SizedBox(height: 12),
-          BalanceHistory(walletId: w.id, color: w.savings ? const Color(0xFFBC956D) : AppColors.primaryGreen),
           const SizedBox(height: 12),
           MonthPicker(value: month, onChanged: (v) => setState(() => month = v)),
           Panel(

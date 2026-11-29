@@ -160,19 +160,22 @@ function effectOn(e, walletId) {
 function validateEntry(state, input, id, { checkDebt = true, checkBalance = false } = {}) {
   const kind = str(input.kind);
   if (!KINDS[kind]) throw badRequest('Loại giao dịch không hợp lệ.');
+  // Khoản điều chỉnh số dư chỉ là thu/chi bù chênh lệch, không thuộc danh mục nào.
+  const adjustment = (isIncome(kind) || isExpense(kind)) && bool(input.adjustment);
   const e = {
     id,
     kind,
     amount: num(input.amount, 'Số tiền'),
     walletId: str(input.walletId),
     destinationId: kind === 'transfer' ? optStr(input.destinationId) : null,
-    categoryId: isIncome(kind) || isExpense(kind) ? optStr(input.categoryId) : null,
+    categoryId: (isIncome(kind) || isExpense(kind)) && !adjustment ? optStr(input.categoryId) : null,
     personId: optStr(input.personId),
     date: date(input.date, 'Ngày giao dịch', true),
     dueDate: isDebt(kind) ? date(input.dueDate, 'Ngày đến hạn') : null,
     note: str(input.note).slice(0, 500),
     excluded: bool(input.excluded),
     recurringId: optStr(input.recurringId),
+    adjustment,
   };
   if (e.amount <= 0) throw badRequest('Số tiền phải lớn hơn 0.');
   const wallet = byId(state.wallets, e.walletId);
@@ -189,7 +192,7 @@ function validateEntry(state, input, id, { checkDebt = true, checkBalance = fals
       }
     }
   }
-  if (isIncome(kind) || isExpense(kind)) {
+  if ((isIncome(kind) || isExpense(kind)) && !adjustment) {
     const c = byId(state.categories, e.categoryId);
     if (!c || c.income !== isIncome(kind)) throw badRequest('Chọn danh mục phù hợp với giao dịch.');
   }

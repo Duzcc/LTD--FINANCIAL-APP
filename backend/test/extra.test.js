@@ -203,3 +203,43 @@ test('Không xóa được đối tượng đang có giao dịch, dữ liệu gi
   assert.equal((await auth(request(app).delete('/api/people/minh'))).status, 204);
   assert.equal((await auth(request(app).get('/api/people/minh'))).status, 404);
 });
+
+test('Khoản điều chỉnh số dư không cần danh mục, thu chi thường vẫn bắt buộc', async () => {
+  let r = await auth(request(app).post('/api/wallets')).send({
+    id: 'w_adjust',
+    name: 'Ví điều chỉnh',
+    opening: 100000,
+  });
+  assert.equal(r.status, 201);
+  const base = { kind: 'income', amount: 50000, walletId: 'w_adjust', date: '2026-11-01T02:00:00Z' };
+
+  r = await auth(request(app).post('/api/transactions')).send({ ...base, id: 'normal_no_cat' });
+  assert.equal(r.status, 400, 'thu thường thiếu danh mục bị từ chối');
+
+  r = await auth(request(app).post('/api/transactions')).send({
+    ...base,
+    id: 'adj_up',
+    adjustment: true,
+    categoryId: 'salary',
+    note: 'Điều chỉnh số dư',
+    excluded: true,
+  });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.adjustment, true);
+  assert.equal(r.body.categoryId, null, 'khoản điều chỉnh không giữ danh mục');
+  assert.equal((await auth(request(app).get('/api/wallets/w_adjust'))).body.balance, 150000);
+
+  // Cờ adjustment chỉ có nghĩa với thu/chi.
+  r = await auth(request(app).post('/api/wallets')).send({ id: 'w_adjust2', name: 'Ví phụ', opening: 0 });
+  r = await auth(request(app).post('/api/transactions')).send({
+    id: 'adj_transfer',
+    kind: 'transfer',
+    amount: 10000,
+    walletId: 'w_adjust',
+    destinationId: 'w_adjust2',
+    adjustment: true,
+    date: '2026-11-02T02:00:00Z',
+  });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.adjustment, false);
+});

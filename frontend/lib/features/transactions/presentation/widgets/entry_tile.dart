@@ -17,8 +17,11 @@ class EntryTile extends StatelessWidget {
     return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: ListTile(
-          leading: RoundIcon(c?.icon ?? (entry.kind.isDebt ? Icons.handshake_outlined : Icons.swap_horiz)),
-          title: Text(c?.name ?? entry.kind.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+          leading: RoundIcon(entry.adjustment
+              ? Icons.tune
+              : c?.icon ?? (entry.kind.isDebt ? Icons.handshake_outlined : Icons.swap_horiz)),
+          title: Text(entry.adjustment ? 'Điều chỉnh số dư' : c?.name ?? entry.kind.label,
+              style: const TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(
               '${w.name}${entry.destinationId == null ? '' : ' → ${p.wallet(entry.destinationId!).name}'}\n${dayLabel(entry.date)}${entry.personId == null ? '' : ' • ${p.personName(entry.personId)}'}${entry.note.isEmpty ? '' : '\n${entry.note}'}'),
           isThreeLine: true,
