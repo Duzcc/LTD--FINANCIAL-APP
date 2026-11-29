@@ -15,8 +15,8 @@ void main() {
   tearDown(() => p.dispose());
 
   Future<void> pump(WidgetTester t, Widget home) async {
-    await t.pumpWidget(ChangeNotifierProvider.value(
-        value: p, child: MaterialApp(theme: AppTheme.lightTheme, home: home)));
+    await t
+        .pumpWidget(ChangeNotifierProvider.value(value: p, child: MaterialApp(theme: AppTheme.lightTheme, home: home)));
     await t.pumpAndSettle();
   }
 
