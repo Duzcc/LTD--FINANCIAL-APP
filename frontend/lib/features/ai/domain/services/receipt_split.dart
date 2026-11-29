@@ -6,11 +6,13 @@ class ReceiptGroup {
   final double amount;
   final List<ReceiptItem> items;
 
+  // ghi đủ từng món kèm số lượng để xem lại trong sổ giao dịch; ghi chú tối đa 500 ký tự
   String note(String? merchant) {
-    final names = items.take(3).map((i) => i.name).join(', ');
-    final more = items.length > 3 ? ' và ${items.length - 3} món khác' : '';
-    if (names.isEmpty) return merchant ?? 'Hóa đơn';
-    return merchant == null ? '$names$more' : '$merchant: $names$more';
+    final names = [
+      for (final i in items) i.quantity != null && i.quantity! > 1 ? '${i.name} ×${i.quantity!.round()}' : i.name
+    ].join(', ');
+    final text = names.isEmpty ? merchant ?? 'Hóa đơn' : (merchant == null ? names : '$merchant: $names');
+    return text.length > 500 ? '${text.substring(0, 499)}…' : text;
   }
 }
 

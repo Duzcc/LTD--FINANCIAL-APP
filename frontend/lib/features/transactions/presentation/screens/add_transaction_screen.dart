@@ -4,6 +4,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:finance_app/core/widgets/brand_logo.dart';
 import 'package:finance_app/core/utils/dates.dart';
+import 'package:finance_app/features/ai/data/repositories/ai_repository.dart';
+import 'package:finance_app/features/ai/domain/entities/ai_models.dart';
 import 'package:finance_app/features/ai/domain/services/category_model.dart';
 import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
@@ -88,7 +90,43 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   Future<void> pickPhoto(ImageSource source) async {
     final path = await choosePhoto(context, source, maxWidth: 1600, quality: 80);
-    if (path != null && mounted) setState(() => photo = path);
+    if (path == null || !mounted) return;
+    setState(() => photo = path);
+    await readReceipt(path);
+  }
+
+  // Đọc ảnh hóa đơn vừa đính kèm rồi điền sẵn số tiền, ngày, ghi chú, danh mục; người dùng vẫn sửa được
+  Future<void> readReceipt(String path) async {
+    final p = context.read<FinanceProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(content: Text('Đang đọc hóa đơn…'), duration: Duration(seconds: 2)));
+    final r = await AiRepository(p).readReceipt(path).then<ReceiptResult?>((v) => v, onError: (_) => null);
+    if (!mounted || photo != path) return;
+    messenger.hideCurrentSnackBar();
+    if (r == null || r.total == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('Chưa đọc được tổng tiền trên ảnh, bạn nhập tay nhé.')));
+      return;
+    }
+    final now = DateTime.now();
+    final d = r.date;
+    final oldDate = d != null && now.difference(d).inDays > 60;
+    setState(() {
+      if (widget.entry == null && (kind.isExpense || kind.isIncome)) kind = r.kind;
+      amount.text = formatAmountInput(r.total!);
+      if (d != null && !d.isAfter(now) && !oldDate) {
+        date = d.hour == 0 && d.minute == 0 ? DateTime(d.year, d.month, d.day, 12) : d;
+      }
+      if (note.text.trim().isEmpty) note.text = r.note.length > 500 ? r.note.substring(0, 500) : r.note;
+      if (!categoryTouched && p.category(r.categoryId)?.income == kind.isIncome) categoryId = r.categoryId;
+    });
+    messenger.showSnackBar(SnackBar(
+        duration: const Duration(seconds: 5),
+        content: Text([
+          'Đã điền từ hóa đơn${r.merchant == null ? '' : ' ${r.merchant}'}: ${money(r.total!, p.currency)}'
+              '${r.items.isEmpty ? '' : ', ${r.items.length} món'}.',
+          if (oldDate) 'Ngày in trên hóa đơn là ${dayLabel(d)}, đã giữ ngày hôm nay.',
+          if (r.items.length > 1) 'Muốn tách theo từng danh mục thì dùng Quét hóa đơn ở nút +.',
+        ].join(' '))));
   }
 
   @override

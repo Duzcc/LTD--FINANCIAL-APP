@@ -38,14 +38,24 @@ def _by_type(name: str | None, categories: list[Category]) -> str | None:
 def _to_response(r: receipt.ReceiptResult, categories: list[Category]) -> ReceiptResponse:
     income = r.kind == "income"
     matching = [c for c in categories if c.income == income]
-    category_id = _by_type(r.receipt_type, matching) or _suggest(r.note or r.merchant or "", matching, income)
+    typed = _by_type(r.receipt_type, matching)
+    category_id = typed or _suggest(r.note or r.merchant or "", matching, income)
+    # siêu thị, cửa hàng tiện lợi bán lẫn đồ ăn và đồ dùng nên vẫn đoán từng món
+    mixed = r.receipt_type == "Sinh hoạt"
+
+    def item_category(name: str) -> str | None:
+        # tên món có từ khóa riêng (ví dụ "thuốc" trong hóa đơn siêu thị) thì theo từ khóa đó;
+        # còn lại đã biết loại hóa đơn thì theo loại, không để mô hình đoán lệch rồi tách lắt nhắt
+        own = _by_type(receipt.receipt_type([name], None, r.kind), matching)
+        return own or (typed if typed and not mixed else _suggest(name, matching, income)) or category_id
+
     items = [
         ReceiptLine(
             name=i.name,
             amount=i.amount,
             quantity=i.quantity,
             unit_price=i.unit_price,
-            category_id=_suggest(i.name, matching, income) or category_id,
+            category_id=item_category(i.name),
         )
         for i in r.items
     ]

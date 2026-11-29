@@ -49,6 +49,7 @@ class ParsedReceipt {
 }
 
 const _fee = ['phi dich vu', 'service charge', 'phu thu'];
+const _staff = ['nhan vien', 'thu ngan', 'ban so', 'so ban', 'khu vuc', 'so khach'];
 // dòng thuế chỉ để thông báo, giá đã gồm thuế thì không cộng thêm
 const _included = ['da bao gom', 'bao gom', 'da gom', 'gia da', 'included', 'incl'];
 final _addressPrefix = RegExp(r'^\s*(dia chi|d/c|dc|add(ress)?)\s*[:.\-]?\s*');
@@ -87,7 +88,25 @@ const receiptTypes = <String, List<String>>{
     'the coffee house',
     'trung nguyen',
     'an uong',
-    'food'
+    'food',
+    'ban so',
+    'so ban',
+    'bia',
+    'heineken',
+    'tiger',
+    'ruou',
+    'ruou vang',
+    'nuoc cam',
+    'nuoc chanh',
+    'nuoc ngot',
+    'sinh to',
+    'tra gung',
+    'tra da',
+    'tra dao',
+    'khan lanh',
+    'bo kho',
+    'hai san',
+    'ga phe'
   ],
   'Sức khỏe': [
     'nha thuoc',
@@ -185,7 +204,7 @@ bool _looksLikeAddress(String ln) {
   // "49 Lý Thường Kiệt, Q.4": số nhà rồi tên đường, OCR hay đọc "Q.4" thành "0.4"
   final street = RegExp(r'^\d{1,4}[a-z]?(/\d+)?\s+[a-z]').hasMatch(f);
   return _addressPrefix.hasMatch(f) ||
-      ((_addressWords.hasMatch(f) || street) && ln.contains(',') && receiptAmounts(ln).isEmpty);
+      ((_addressWords.hasMatch(f) || street) && (ln.contains(',') || ln.contains(' - ')) && receiptAmounts(ln).isEmpty);
 }
 
 String? _address(List<String> lines, String? merchant) {
@@ -291,6 +310,10 @@ const _notItem = ['giam gia', 'chiet khau', 'discount', 'vat', 'thue', 'khuyen m
 const _discount = ['giam gia', 'chiet khau', 'khuyen mai', 'discount'];
 const _header = ['ten hang', 'don gia', 'thanh tien', 't.tien', 'd.gia', 'sl ', 'mat hang', 'so luong'];
 const _notMerchant = [
+  'gio vao',
+  'gio ra',
+  'ban so',
+  'khu vuc',
   'dia chi',
   'dc:',
   'd/c',
@@ -475,18 +498,22 @@ ParsedReceipt parseReceipt(String text) {
     }
     // dòng tiêu đề bảng "Tên hàng SL Đ.Giá" gần giống "tiền hàng", không được coi là dòng tổng
     if (vals.isEmpty && _has('$f ', _header)) continue;
+    // "Tên nhân viên" gần giống "tiền nhận", "Bàn số" không phải dòng tiền
+    if (_has(f, _staff)) continue;
+    // khớp gần đúng mà dòng không có số tiền thì chưa chắc là dòng tổng kết
     final exact = _has(f, _change) || _has(f, _cash) || _has(f, _subtotal);
-    if (_has(f, _change, fuzzy: !exact)) {
+    final fz = !exact && vals.isNotEmpty;
+    if (_has(f, _change, fuzzy: fz)) {
       if (vals.isNotEmpty) change = vals.last;
       firstSummary = math.min(firstSummary, i);
       continue;
     }
-    if (_has(f, _cash, fuzzy: !exact) && !_has(f, ['thanh toan bang', 'hinh thuc'])) {
+    if (_has(f, _cash, fuzzy: fz) && !_has(f, ['thanh toan bang', 'hinh thuc'])) {
       if (vals.isNotEmpty) cash = vals.last;
       firstSummary = math.min(firstSummary, i);
       continue;
     }
-    if (_has(f, _subtotal, fuzzy: !exact)) {
+    if (_has(f, _subtotal, fuzzy: fz)) {
       if (vals.isNotEmpty) subtotal = vals.last;
       firstSummary = math.min(firstSummary, i);
       continue;

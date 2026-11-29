@@ -231,3 +231,15 @@ def test_receipt_text_endpoint_maps_type_to_category(client):
     body = client.post("/v1/receipts/parse-text", json={"text": PHARMACY, "categories": cats}).json()
     assert body["receiptType"] == "Sức khỏe" and body["categoryId"] == "health"
     assert body["address"].startswith("25 Phố Huế") and body["vat"] == 17_000
+
+
+def test_hoa_don_nha_hang_moi_mon_vao_an_uong(client):
+    from tests.test_receipts import REAL_BILL
+
+    cats = [
+        {"id": "food", "name": "Ăn uống"},
+        {"id": "life", "name": "Sinh hoạt"},
+        {"id": "health", "name": "Sức khỏe"},
+    ]
+    body = client.post("/v1/receipts/parse-text", json={"text": REAL_BILL, "categories": cats}).json()
+    assert body["categoryId"] == "food" and {i["categoryId"] for i in body["items"]} == {"food"}

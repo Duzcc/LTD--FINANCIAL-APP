@@ -125,6 +125,20 @@ class _ReceiptReviewCardState extends State<ReceiptReviewCard> {
             photo: widget.imagePath)
     ];
     if (!await attempt(context, () => entries.forEach(p.checkEntry)) || !mounted) return;
+    // cùng số tiền, cùng thời điểm thì nhiều khả năng hóa đơn này đã ghi rồi
+    final dup = p.entries.any((e) =>
+        e.kind == kind &&
+        e.date.difference(date).inMinutes.abs() < 1 &&
+        entries.any((n) => (n.amount - e.amount).abs() < 1));
+    if (dup) {
+      final go = await confirmAction(context,
+          title: 'Hóa đơn này có thể đã được ghi',
+          content:
+              'Đã có giao dịch cùng số tiền lúc ${TimeOfDay.fromDateTime(date).format(context)} ngày ${dayLabel(date)}. '
+              'Ghi thêm sẽ bị trùng.',
+          confirm: 'Vẫn ghi');
+      if (!go || !mounted) return;
+    }
     final w = p.wallet(walletId!);
     final left = p.balance(w.id);
     final sum = entries.fold(0.0, (s, e) => s + e.amount);
@@ -231,6 +245,20 @@ class _ReceiptReviewCardState extends State<ReceiptReviewCard> {
                 child: Text('${level.$2} ${(r.confidence * 100).round()}%',
                     style: TextStyle(fontSize: 11, color: level.$1, fontWeight: FontWeight.w600))),
           ]),
+          if (DateTime.now().difference(date).inDays > 60 && !widget.saved)
+            Container(
+                margin: const EdgeInsets.only(top: 10),
+                padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
+                decoration: BoxDecoration(
+                    color: AppColors.accentYellow.withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
+                child: Row(children: [
+                  Expanded(
+                      child: Text(
+                          'Hóa đơn ngày ${dayLabel(date)} nên giao dịch nằm ở tháng ${date.month}/${date.year}, '
+                          'không hiện trong báo cáo tháng này.',
+                          style: const TextStyle(fontSize: 12))),
+                  TextButton(onPressed: () => setState(() => date = DateTime.now()), child: const Text('Ghi hôm nay')),
+                ])),
           const SizedBox(height: 12),
           SegmentedButton<EntryKind>(segments: const [
             ButtonSegment(value: EntryKind.expense, label: Text('Khoản chi'), icon: Icon(Icons.arrow_upward)),

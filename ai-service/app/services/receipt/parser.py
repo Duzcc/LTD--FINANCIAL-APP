@@ -30,6 +30,7 @@ _CASH = ("tien khach dua", "khach dua", "tien nhan", "khach tra", "cash", "tien 
 _CHANGE = ("tien thua", "tien thoi", "thoi lai", "tra lai khach", "tien tra lai", "change")
 _DISCOUNT = ("giam gia", "chiet khau", "khuyen mai", "discount")
 _FEE = ("phi dich vu", "service charge", "phu thu")
+_STAFF = ("nhan vien", "thu ngan", "ban so", "so ban", "khu vuc", "so khach")
 # dòng thuế chỉ để thông báo, giá đã gồm thuế thì không cộng thêm
 _INCLUDED = ("da bao gom", "bao gom", "da gom", "gia da", "included", "incl")
 _ADDRESS_PREFIX = re.compile(r"^\s*(dia chi|d/c|dc|đ/c|add(ress)?)\s*[:.\-]?\s*", re.IGNORECASE)
@@ -69,6 +70,24 @@ RECEIPT_TYPES: dict[str, tuple[str, ...]] = {
         "trung nguyen",
         "an uong",
         "food",
+        "ban so",
+        "so ban",
+        "bia",
+        "heineken",
+        "tiger",
+        "ruou",
+        "ruou vang",
+        "nuoc cam",
+        "nuoc chanh",
+        "nuoc ngot",
+        "sinh to",
+        "tra gung",
+        "tra da",
+        "tra dao",
+        "khan lanh",
+        "bo kho",
+        "hai san",
+        "ga phe",
     ),
     "Sức khỏe": (
         "nha thuoc",
@@ -160,6 +179,10 @@ RECEIPT_TYPES: dict[str, tuple[str, ...]] = {
 _NOT_ITEM = ("giam gia", "chiet khau", "discount", "vat", "thue", "khuyen mai", "phi dich vu", "service")
 _HEADER = ("ten hang", "don gia", "thanh tien", "t.tien", "d.gia", "sl ", "mat hang", "so luong")
 _NOT_MERCHANT = (
+    "gio vao",
+    "gio ra",
+    "ban so",
+    "khu vuc",
     "dia chi",
     "dc:",
     "d/c",
@@ -367,7 +390,7 @@ def _looks_like_address(ln: str) -> bool:
     # "49 Lý Thường Kiệt, Q.4": số nhà rồi tên đường, OCR hay đọc "Q.4" thành "0.4"
     street = re.match(r"^\d{1,4}[a-z]?(/\d+)?\s+[a-z]", f) is not None
     return bool(_ADDRESS_PREFIX.match(f)) or (
-        (bool(_ADDRESS_WORDS.search(f)) or street) and "," in ln and not amounts(ln)
+        (bool(_ADDRESS_WORDS.search(f)) or street) and ("," in ln or " - " in ln) and not amounts(ln)
     )
 
 
@@ -461,8 +484,12 @@ def parse_receipt_text(text: str) -> ReceiptResult:
         # dòng tiêu đề bảng "Tên hàng SL Đ.Giá" gần giống "tiền hàng", không được coi là dòng tổng
         if not vals and _has(f + " ", _HEADER):
             continue
+        # "Tên nhân viên" gần giống "tiền nhận", "Bàn số" không phải dòng tiền
+        if _has(f, _STAFF):
+            continue
         exact = _has(f, _CHANGE) or _has(f, _CASH) or _has(f, _SUBTOTAL)
-        fz = not exact
+        # khớp gần đúng mà dòng không có số tiền thì chưa chắc là dòng tổng kết
+        fz = not exact and bool(vals)
         if _has(f, _CHANGE, fuzzy=fz):
             change = vals[-1] if vals else change
             first_summary = min(first_summary, i)

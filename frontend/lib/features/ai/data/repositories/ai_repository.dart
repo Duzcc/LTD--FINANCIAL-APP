@@ -139,10 +139,19 @@ class AiRepository {
     final categoryId = (kind == null || kind == r.kind ? sameKind(r.categoryId) : null) ??
         _byType(type, income) ??
         (hint.isEmpty ? null : _model.suggest(hint, income: income));
-    return r.copyWith(kind: k, categoryId: categoryId, receiptType: type, items: [
-      for (final i in r.items)
-        i.withCategory(sameKind(i.categoryId) ?? _model.suggest(i.name, income: income) ?? categoryId)
-    ]);
+    // siêu thị, cửa hàng tiện lợi bán lẫn đồ ăn và đồ dùng nên vẫn đoán từng món
+    final typed = type == 'Sinh hoạt' ? null : _byType(type, income);
+    // giống máy chủ: món có từ khóa riêng thì theo từ khóa, còn lại theo loại hóa đơn
+    String? itemCategory(ReceiptItem i) =>
+        (kind == null || kind == r.kind ? sameKind(i.categoryId) : null) ??
+        _byType(receiptType([i.name], null, k), income) ??
+        (typed ?? _model.suggest(i.name, income: income)) ??
+        categoryId;
+    return r.copyWith(
+        kind: k,
+        categoryId: categoryId,
+        receiptType: type,
+        items: [for (final i in r.items) i.withCategory(itemCategory(i))]);
   }
 
   // loại hóa đơn trùng tên danh mục của người dùng thì dùng luôn

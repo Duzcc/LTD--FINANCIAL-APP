@@ -25,6 +25,25 @@ Tổng thanh toán:                   187.000
 Tiền khách đưa:                    200.000
 Tiền thừa:                          13.000''';
 
+const realBill = '''Lý Thường Kiệt - TP. Đà Năng
+PHIẾU THANH TOÁN
+Bàn sô: 10  Khu vực Trong Nhà
+Tên nhân viên:
+Giờ vào: 11.02.16 20:31 Giờ ra: 11.02.16 22:33
+Món  SL  Đ Già  T. Tiên
+TRA GUNG  3  90.000  270.000
+NƯỚC CAM  3  110.000  330.000
+NƯỚC CHANH  1  90.000  90.000
+Ga phe Sua SG  1  86.000  86.000
+RUOU VANG  2  450.000  900.000
+HEINEKEN  18  90.000  1.620.000
+KHAN LANH  10  5000  50.000
+BÒ KHÔ  1  50.000  50.000
+hoa  50  10.000  500.000
+MỰC  1  80.000  80.000
+Tổng cộng:  3.976.000
+Thanh toán:  3.976.000''';
+
 Widget host(FinanceProvider p, ReceiptResult r, void Function(List<MoneyEntry>) onSaved) =>
     ChangeNotifierProvider.value(
         value: p,
@@ -125,6 +144,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(p.balance('cash'), 250000);
     expect(p.entries.single.kind, EntryKind.income);
+    p.dispose();
+  });
+
+  test('Phiếu thanh toán thật: đủ 10 món, mọi món vào Ăn uống, ghi chú có đủ món', () {
+    final p = FinanceProvider();
+    final r = AiRepository(p).parseLocally(realBill);
+    expect(r.items, hasLength(10));
+    expect(r.total, 3976000);
+    expect(r.merchant, isNull);
+    expect(r.address, 'Lý Thường Kiệt - TP. Đà Năng');
+    expect(r.receiptType, 'Ăn uống');
+    expect(r.items.map((i) => i.categoryId).toSet(), {'food'});
+    p.dispose();
+  });
+
+  testWidgets('Hóa đơn cũ thì nhắc và cho ghi vào hôm nay, ghi lại lần hai thì cảnh báo trùng', (tester) async {
+    final p = FinanceProvider();
+    p.saveWallet(const MoneyWallet(id: 'cash', name: 'Tiền mặt', opening: 10000000));
+    final r = AiRepository(p).parseLocally(realBill);
+    await tester.pumpWidget(host(p, r, (_) {}));
+    expect(find.textContaining('không hiện trong báo cáo tháng này'), findsOneWidget);
+    await tester.tap(find.text('Ghi hôm nay'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('không hiện trong báo cáo tháng này'), findsNothing);
+    // thẻ 10 món dài hơn màn hình thử nghiệm
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Tiền mặt •').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ghi khoản chi'));
+    await tester.tap(find.text('Ghi khoản chi'));
+    await tester.pumpAndSettle();
+    final e = p.entries.single;
+    expect(DateUtils.isSameDay(e.date, DateTime.now()), isTrue);
+    expect(e.note, contains('HEINEKEN ×18'));
+    expect(e.note, contains('MỰC'));
+    expect(p.balance('cash'), 10000000 - 3976000);
+
+    // quét lại đúng hóa đơn đó
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(host(p, r, (_) {}));
+    await tester.tap(find.text('Ghi hôm nay'));
+    await tester.pumpAndSettle();
+    // thẻ 10 món dài hơn màn hình thử nghiệm
+    await tester.ensureVisible(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Tiền mặt •').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ghi khoản chi'));
+    await tester.tap(find.text('Ghi khoản chi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hóa đơn này có thể đã được ghi'), findsOneWidget);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+    expect(p.entries, hasLength(1));
     p.dispose();
   });
 }

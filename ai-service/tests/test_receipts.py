@@ -200,3 +200,36 @@ def test_ai_doc_anh_tra_ve_dia_chi_va_vat():
     )
     assert r.address == "12 Lê Lợi, Q.1" and r.vat == 5_400 and r.vat_rate == 10
     assert r.receipt_type == "Ăn uống" and r.date.hour == 8
+
+
+# chữ Apple Vision đọc từ ảnh phiếu thanh toán thật (tên quán bị che)
+REAL_BILL = """Lý Thường Kiệt - TP. Đà Năng
+PHIẾU THANH TOÁN
+Bàn sô: 10  Khu vực Trong Nhà
+Tên nhân viên:
+Giờ vào: 11.02.16 20:31 Giờ ra: 11.02.16 22:33
+Món  SL  Đ Già  T. Tiên
+TRA GUNG  3  90.000  270.000
+NƯỚC CAM  3  110.000  330.000
+NƯỚC CHANH  1  90.000  90.000
+Ga phe Sua SG  1  86.000  86.000
+RUOU VANG  2  450.000  900.000
+HEINEKEN  18  90.000  1.620.000
+KHAN LANH  10  5000  50.000
+BÒ KHÔ  1  50.000  50.000
+hoa  50  10.000  500.000
+MỰC  1  80.000  80.000
+Tổng cộng:  3.976.000
+Thanh toán:  3.976.000
+ột ngày vui ve"""
+
+
+def test_phieu_thanh_toan_that_tach_du_mon():
+    r = parse_receipt_text(REAL_BILL)
+    # "Tên nhân viên" không được hiểu là "tiền nhận" rồi cắt mất danh sách món
+    assert len(r.items) == 10 and sum(i.amount for i in r.items) == 3_976_000
+    assert r.items[5].name == "HEINEKEN" and (r.items[5].quantity, r.items[5].unit_price) == (18, 90_000)
+    assert r.total == 3_976_000 and r.confidence >= 0.8
+    assert r.merchant is None and r.address == "Lý Thường Kiệt - TP. Đà Năng"
+    assert (r.date.year, r.date.month, r.date.day, r.date.hour, r.date.minute) == (2016, 2, 11, 20, 31)
+    assert r.receipt_type == "Ăn uống"
