@@ -170,7 +170,7 @@ void main() {
             await t.tap(find.descendant(of: find.byType(MainScreen), matching: find.text(tab)).last);
             await wait(t);
           }
-          for (final tab in ['Sổ nợ', 'Báo cáo']) {
+          for (final tab in ['Sổ nợ', 'Ví', 'Tổng quan']) {
             where = 'tab tổng quan/$tab';
             await t.tap(find.text(tab).first);
             await wait(t);
