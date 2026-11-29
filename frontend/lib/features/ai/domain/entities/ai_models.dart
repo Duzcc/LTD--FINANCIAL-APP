@@ -123,7 +123,11 @@ class ReceiptItem {
 class ReceiptResult {
   const ReceiptResult(
       {this.merchant,
+      this.address,
       this.total,
+      this.vat,
+      this.vatRate,
+      this.receiptType,
       this.date,
       this.note = '',
       this.categoryId,
@@ -133,9 +137,9 @@ class ReceiptResult {
       this.checks = const [],
       this.rawText = '',
       this.kind = EntryKind.expense});
-  final String? merchant, categoryId;
+  final String? merchant, address, receiptType, categoryId;
   final EntryKind kind;
-  final double? total;
+  final double? total, vat, vatRate;
   final DateTime? date;
   final String note, source, rawText;
   final List<ReceiptItem> items;
@@ -145,7 +149,11 @@ class ReceiptResult {
 
   factory ReceiptResult.fromJson(Map<String, dynamic> j) => ReceiptResult(
       merchant: j['merchant'] as String?,
+      address: j['address'] as String?,
       total: _num(j['total']),
+      vat: _num(j['vat']),
+      vatRate: _num(j['vatRate']),
+      receiptType: j['receiptType'] as String?,
       date: _date(j['date']),
       note: '${j['note'] ?? ''}',
       categoryId: j['categoryId'] as String?,
@@ -161,22 +169,37 @@ class ReceiptResult {
 
   ReceiptResult withSource(String value, {String? text}) => copyWith(source: value, rawText: text);
 
-  ReceiptResult copyWith({String? source, String? rawText}) => ReceiptResult(
-      merchant: merchant,
-      total: total,
-      date: date,
-      note: note,
-      categoryId: categoryId,
-      items: items,
-      source: source ?? this.source,
-      confidence: confidence,
-      checks: checks,
-      rawText: rawText ?? this.rawText,
-      kind: kind);
+  ReceiptResult copyWith(
+          {String? source,
+          String? rawText,
+          EntryKind? kind,
+          String? categoryId,
+          List<ReceiptItem>? items,
+          String? receiptType}) =>
+      ReceiptResult(
+          merchant: merchant,
+          address: address,
+          total: total,
+          vat: vat,
+          vatRate: vatRate,
+          receiptType: receiptType ?? this.receiptType,
+          date: date,
+          note: note,
+          categoryId: categoryId ?? this.categoryId,
+          items: items ?? this.items,
+          source: source ?? this.source,
+          confidence: confidence,
+          checks: checks,
+          rawText: rawText ?? this.rawText,
+          kind: kind ?? this.kind);
 
   ReceiptResult categorized(EntryKind kind, String? categoryId, List<ReceiptItem> items) => ReceiptResult(
       merchant: merchant,
+      address: address,
       total: total,
+      vat: vat,
+      vatRate: vatRate,
+      receiptType: receiptType,
       date: date,
       note: note,
       categoryId: categoryId,

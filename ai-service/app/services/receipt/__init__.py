@@ -9,7 +9,15 @@ from app.nlp.text import calendar_date
 
 from .layout import OcrBox, group_rows
 from .ocr import available_engines, ocr_image
-from .parser import ReceiptItem, ReceiptResult, amounts, clean_ocr_numbers, parse_receipt_text
+from .parser import (
+    RECEIPT_TYPES,
+    ReceiptItem,
+    ReceiptResult,
+    amounts,
+    clean_ocr_numbers,
+    parse_receipt_text,
+    receipt_type,
+)
 
 __all__ = [
     "OcrBox",
@@ -21,6 +29,8 @@ __all__ = [
     "amounts",
     "clean_ocr_numbers",
     "parse_receipt_text",
+    "receipt_type",
+    "RECEIPT_TYPES",
     "RECEIPT_PROMPT",
     "from_llm_json",
     "b64",
@@ -28,12 +38,14 @@ __all__ = [
 
 RECEIPT_PROMPT = (
     "Đây là ảnh hóa đơn, biên lai hoặc ảnh chụp giao dịch ngân hàng tại Việt Nam. Trả về DUY NHẤT một đối tượng JSON: "
-    '{"kind": "expense"|"income", "merchant": string|null, "date": "YYYY-MM-DD HH:MM"|null, "total": number|null, '
+    '{"kind": "expense"|"income", "merchant": string|null, "address": string|null, "date": "YYYY-MM-DD HH:MM"|null, '
+    '"total": number|null, "vat": number|null, "vatRate": number|null, '
     '"items": [{"name": string, "quantity": number|null, "unitPrice": number|null, "amount": number}]}. '
     '"kind" là "income" khi người giữ ảnh nhận tiền (hoàn tiền, nhận chuyển khoản, phiếu lương), '
     'còn lại là "expense". "date" lấy cả giờ in trên hóa đơn nếu có (không có giờ thì chỉ "YYYY-MM-DD"). '
     '"amount" là thành tiền của dòng hàng. "total" là số khách phải trả sau giảm giá '
-    "(không phải tiền khách đưa hay tiền thừa). Số tiền là số nguyên VND, không dấu phân cách."
+    '(không phải tiền khách đưa hay tiền thừa), đã gồm VAT. "vat" là tiền thuế in trên hóa đơn, "vatRate" là '
+    "phần trăm thuế. Số tiền là số nguyên VND, không dấu phân cách."
 )
 
 
@@ -74,6 +86,9 @@ def from_llm_json(text: str) -> ReceiptResult | None:
         kind=kind,
         total=_number(data.get("total")),
         date=_date(data.get("date")),
+        address=(str(data["address"])[:120] if data.get("address") else None),
+        vat=_number(data.get("vat")),
+        vat_rate=_number(data.get("vatRate")),
     )
     for it in data.get("items") or []:
         amount = _number(it.get("amount")) if isinstance(it, dict) else None
@@ -82,6 +97,7 @@ def from_llm_json(text: str) -> ReceiptResult | None:
         r.items.append(
             ReceiptItem(str(it["name"])[:60], amount, _number(it.get("quantity")), _number(it.get("unitPrice")))
         )
+    r.receipt_type = receipt_type([i.name for i in r.items], r.merchant, kind)
     return r
 
 

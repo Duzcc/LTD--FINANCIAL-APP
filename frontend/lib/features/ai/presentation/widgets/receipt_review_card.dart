@@ -23,12 +23,14 @@ class ReceiptReviewCard extends StatefulWidget {
   State<ReceiptReviewCard> createState() => _ReceiptReviewCardState();
 }
 
+String _percent(double v) => '${v == v.roundToDouble() ? v.round() : v.toString().replaceAll('.', ',')}%';
+
 class _ReceiptReviewCardState extends State<ReceiptReviewCard> {
   final total = TextEditingController();
   late List<ReceiptItem> items;
   late DateTime date;
   late EntryKind kind;
-  String? fallback, walletId;
+  String? fallback, walletId, typeName;
 
   bool get income => kind == EntryKind.income;
   String get entryWord => income ? 'khoản thu' : 'khoản chi';
@@ -53,6 +55,7 @@ class _ReceiptReviewCardState extends State<ReceiptReviewCard> {
   void _useCategories(ReceiptResult r) {
     final p = context.read<FinanceProvider>();
     kind = r.kind;
+    typeName = r.receiptType;
     final sameKind = p.categories.where((c) => c.income == income);
     fallback = p.category(r.categoryId)?.income == income ? r.categoryId : sameKind.firstOrNull?.id;
     items = [for (final i in r.items) p.category(i.categoryId)?.income == income ? i : i.withCategory(fallback)];
@@ -121,7 +124,20 @@ class _ReceiptReviewCardState extends State<ReceiptReviewCard> {
             note: g.note(widget.receipt.merchant),
             photo: widget.imagePath)
     ];
-    if (!await attempt(context, () => entries.forEach(p.checkEntry))) return;
+    if (!await attempt(context, () => entries.forEach(p.checkEntry)) || !mounted) return;
+    final w = p.wallet(walletId!);
+    final left = p.balance(w.id);
+    final sum = entries.fold(0.0, (s, e) => s + e.amount);
+    if (!income && sum > left + 1e-9) {
+      // hóa đơn đã trả rồi nên vẫn cho ghi, chỉ hỏi lại khi ví sẽ bị âm
+      final go = await confirmAction(context,
+          title: 'Số tiền vượt số dư ví',
+          content:
+              'Ví ${w.name} còn ${money(left, w.currency)}. Sau khi ghi, ví sẽ âm ${money(sum - left, w.currency)}. '
+              'Bạn vẫn muốn ghi?',
+          confirm: 'Vẫn lưu');
+      if (!go || !mounted) return;
+    }
     entries.forEach(p.saveEntry);
     widget.onSaved(entries);
   }
@@ -166,6 +182,7 @@ class _ReceiptReviewCardState extends State<ReceiptReviewCard> {
   Widget build(BuildContext context) {
     final p = context.watch<FinanceProvider>();
     final r = widget.receipt;
+    final type = typeName;
     final amount = parseAmount(total.text) ?? 0;
     final groups = _groups();
     final split = itemsMatchTotal(items, amount);
@@ -185,6 +202,16 @@ class _ReceiptReviewCardState extends State<ReceiptReviewCard> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(r.merchant ?? 'Cửa hàng không rõ',
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              if (r.address != null)
+                Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Icon(Icons.place_outlined, size: 13, color: AppColors.textSecondary),
+                      const SizedBox(width: 3),
+                      Expanded(
+                          child:
+                              Text(r.address!, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary))),
+                    ])),
               const SizedBox(height: 2),
               InkWell(
                   onTap: widget.saved ? null : _pickDate,
@@ -211,6 +238,11 @@ class _ReceiptReviewCardState extends State<ReceiptReviewCard> {
           ], selected: {
             kind
           }, showSelectedIcon: false, onSelectionChanged: widget.saved ? null : (s) => _switchKind(s.first)),
+          if (type != null)
+            Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child:
+                    Text('Loại hóa đơn: $type', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary))),
           const SizedBox(height: 12),
           if (items.isEmpty) ...[
             Text('Không tách được từng món, sẽ ghi thành một $entryWord.', style: const TextStyle(fontSize: 13)),
@@ -235,6 +267,13 @@ class _ReceiptReviewCardState extends State<ReceiptReviewCard> {
                   const SizedBox(height: 4),
                   _categoryChip(p, i.categoryId, (id) => setState(() => items[n] = i.withCategory(id))),
                 ])),
+          if (r.vat != null)
+            Row(children: [
+              Expanded(
+                  child: Text(r.vatRate == null ? 'Thuế VAT' : 'Thuế VAT ${_percent(r.vatRate!)}',
+                      style: const TextStyle(fontSize: 13, color: AppColors.textSecondary))),
+              Text(money(r.vat!, unit), style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+            ]),
           const Divider(height: 20),
           TextField(
               key: const ValueKey('chat-receipt-total'),
@@ -249,14 +288,19 @@ class _ReceiptReviewCardState extends State<ReceiptReviewCard> {
                   color: income ? AppColors.primaryGreen : AppColors.accentRed),
               decoration: InputDecoration(
                   labelText: income ? 'Tổng nhận được' : 'Tổng phải trả', suffixText: unit, isDense: true)),
-          if (p.wallets.length > 1) ...[
+          if (p.wallets.isNotEmpty) ...[
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
                 initialValue: walletId,
                 isDense: true,
+                isExpanded: true,
                 decoration: InputDecoration(labelText: income ? 'Nhận vào ví' : 'Trả từ ví', isDense: true),
                 items: [
-                  for (final w in p.wallets) DropdownMenuItem(value: w.id, child: Text(w.name)),
+                  for (final w in p.wallets)
+                    DropdownMenuItem(
+                        value: w.id,
+                        child: Text('${w.name} • còn ${money(p.balance(w.id), w.currency)}',
+                            overflow: TextOverflow.ellipsis)),
                 ],
                 onChanged: widget.saved ? null : (v) => setState(() => walletId = v)),
           ],

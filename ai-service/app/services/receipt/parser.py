@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 from difflib import SequenceMatcher
@@ -28,6 +29,134 @@ _SUBTOTAL = ("tong tien hang", "tam tinh", "subtotal", "cong tien hang", "tien h
 _CASH = ("tien khach dua", "khach dua", "tien nhan", "khach tra", "cash", "tien mat")
 _CHANGE = ("tien thua", "tien thoi", "thoi lai", "tra lai khach", "tien tra lai", "change")
 _DISCOUNT = ("giam gia", "chiet khau", "khuyen mai", "discount")
+_FEE = ("phi dich vu", "service charge", "phu thu")
+# dòng thuế chỉ để thông báo, giá đã gồm thuế thì không cộng thêm
+_INCLUDED = ("da bao gom", "bao gom", "da gom", "gia da", "included", "incl")
+_ADDRESS_PREFIX = re.compile(r"^\s*(dia chi|d/c|dc|đ/c|add(ress)?)\s*[:.\-]?\s*", re.IGNORECASE)
+_ADDRESS_WORDS = re.compile(
+    r"\b(so|duong|pho|ngo|hem|kiet|phuong|quan|huyen|xa|thi tran|tp|thanh pho|tinh|ward|district|street|"
+    r"p\.|q\.|tt\.)(?![a-z])"
+)
+_TIME = re.compile(r"(?<!\d)([01]?\d|2[0-3])\s*[:h]\s*([0-5]\d)(?::[0-5]\d)?(?!\d)")
+# loại hóa đơn theo từ khóa đặc trưng; tên loại trùng tên danh mục mặc định của ứng dụng
+RECEIPT_TYPES: dict[str, tuple[str, ...]] = {
+    "Ăn uống": (
+        "nha hang",
+        "quan an",
+        "cafe",
+        "ca phe",
+        "coffee",
+        "tra sua",
+        "milk tea",
+        "pho",
+        "bun",
+        "com",
+        "banh mi",
+        "lau",
+        "nuong",
+        "buffet",
+        "pizza",
+        "do uong",
+        "highlands",
+        "phuc long",
+        "katinat",
+        "starbucks",
+        "kfc",
+        "lotteria",
+        "jollibee",
+        "gong cha",
+        "the coffee house",
+        "trung nguyen",
+        "an uong",
+        "food",
+    ),
+    "Sức khỏe": (
+        "nha thuoc",
+        "quay thuoc",
+        "pharmacity",
+        "long chau",
+        "an khang",
+        "thuoc",
+        "benh vien",
+        "phong kham",
+        "nha khoa",
+        "kham benh",
+        "xet nghiem",
+        "y te",
+        "vitamin",
+        "pharmacy",
+        "hospital",
+        "clinic",
+    ),
+    "Đi lại": (
+        "xang",
+        "petrolimex",
+        "pvoil",
+        "dau diesel",
+        "grab",
+        "taxi",
+        "ve xe",
+        "gui xe",
+        "bai do",
+        "vetc",
+        "phi duong bo",
+        "sua xe",
+        "rua xe",
+        "be group",
+        "xanh sm",
+        "parking",
+    ),
+    "Sinh hoạt": (
+        "sieu thi",
+        "winmart",
+        "bach hoa xanh",
+        "coopmart",
+        "co.opmart",
+        "co.op",
+        "circle k",
+        "7-eleven",
+        "gs25",
+        "familymart",
+        "ministop",
+        "tap hoa",
+        "tien dien",
+        "evn",
+        "nuoc sach",
+        "cap nuoc",
+        "internet",
+        "viettel",
+        "vnpt",
+        "fpt",
+        "gas",
+        "aeon",
+        "lotte mart",
+        "go!",
+        "big c",
+        "mm mega",
+    ),
+    "Nhà cửa": ("tien nha", "thue phong", "tien phong", "noi that", "ikea", "vat lieu", "sua chua nha", "dien may"),
+    "Bản thân": (
+        "quan ao",
+        "thoi trang",
+        "uniqlo",
+        "my pham",
+        "guardian",
+        "hasaki",
+        "cat toc",
+        "spa",
+        "nail",
+        "gym",
+        "fahasa",
+        "nha sach",
+        "cgv",
+        "lotte cinema",
+        "ve xem phim",
+        "giay dep",
+    ),
+    "Con cái": ("hoc phi", "mam non", "sua bot", "bim", "ta giay", "do choi", "kids", "tre em"),
+    "Lương": ("phieu luong", "bang luong", "thuc linh", "luong thuc nhan"),
+    "Thu nhập khác": ("hoan tien", "tien hoan", "refund", "nhan chuyen khoan", "nhan tien tu"),
+}
 _NOT_ITEM = ("giam gia", "chiet khau", "discount", "vat", "thue", "khuyen mai", "phi dich vu", "service")
 _HEADER = ("ten hang", "don gia", "thanh tien", "t.tien", "d.gia", "sl ", "mat hang", "so luong")
 _NOT_MERCHANT = (
@@ -124,7 +253,11 @@ class ReceiptItem:
 @dataclass
 class ReceiptResult:
     merchant: str | None = None
+    address: str | None = None
     total: float | None = None
+    vat: float | None = None
+    vat_rate: float | None = None
+    receipt_type: str | None = None
     date: datetime | None = None
     items: list[ReceiptItem] = field(default_factory=list)
     source: str = "text"
@@ -220,17 +353,75 @@ def _parse_date(lines: list[str]) -> datetime | None:
     return None
 
 
+def _time(lines: list[str]) -> tuple[int, int] | None:
+    # giờ hay in ở dòng riêng: "Giờ: 14:35", "Giờ ra 21h05"
+    for ln in lines:
+        f = fold(ln)
+        if re.search(r"\b(gio|time|luc|thoi gian|vao|ra)\b", f) and (t := _TIME.search(f)):
+            return int(t.group(1)), int(t.group(2))
+    return None
+
+
+def _looks_like_address(ln: str) -> bool:
+    f = _key(ln)
+    # "49 Lý Thường Kiệt, Q.4": số nhà rồi tên đường, OCR hay đọc "Q.4" thành "0.4"
+    street = re.match(r"^\d{1,4}[a-z]?(/\d+)?\s+[a-z]", f) is not None
+    return bool(_ADDRESS_PREFIX.match(f)) or (
+        (bool(_ADDRESS_WORDS.search(f)) or street) and "," in ln and not amounts(ln)
+    )
+
+
+def _address(lines: list[str], merchant: str | None) -> str | None:
+    for ln in lines[:10]:
+        if merchant and ln.strip(" -*:=#").startswith(merchant):
+            continue
+        f = _key(ln)
+        if re.search(r"\b(dt|tel|hotline|mst|ma so thue)\b", f) and not _ADDRESS_PREFIX.match(f):
+            continue
+        if _looks_like_address(ln):
+            # bỏ dấu không đổi độ dài chuỗi nên cắt bản gốc theo vị trí trên bản bỏ dấu
+            m = _ADDRESS_PREFIX.match(f)
+            return ln[m.end() if m else 0 :].strip(" -*:=#")[:120] or None
+    return None
+
+
+def receipt_type(lines: list[str], merchant: str | None, kind: str) -> str | None:
+    """Đếm từ khóa đặc trưng, tên quán nặng gấp 3 lần một dòng thường."""
+    scores: dict[str, float] = {}
+    income = {"Lương", "Thu nhập khác"}
+    for i, ln in enumerate(([merchant] if merchant else []) + lines[:40]):
+        # địa chỉ có "Phố", "Quận" bỏ dấu giống "phở", "quán"
+        if not (merchant and i == 0) and _looks_like_address(ln):
+            continue
+        # OCR hay tách "co.op" thành "co. op"
+        f = " " + re.sub(r"[^\w.!\-]+", " ", re.sub(r"\s*\.\s*", ".", _key(ln))) + " "
+        weight = 3.0 if merchant and i == 0 else 1.0
+        for name, keys in RECEIPT_TYPES.items():
+            if (name in income) != (kind == "income"):
+                continue
+            hits = sum(1 for k in keys if f" {k} " in f)
+            if hits:
+                scores[name] = scores.get(name, 0.0) + weight * hits
+    return max(scores, key=lambda k: scores[k]) if scores else None
+
+
 def _merchant(lines: list[str]) -> str | None:
     top = lines[:8]
     for ln in top:
-        f = _key(ln)
+        f = re.sub(r"\s*\.\s*", ".", _key(ln))
         for k in KNOWN_MERCHANTS:
             if k in f:
-                return ln.strip(" -*:=#")[:60]
+                return re.sub(r"\s*\.\s*(?=\w)", ".", ln.strip(" -*:=#"))[:60]
     for ln in top[:5]:
         f = _key(ln)
         letters = sum(c.isalpha() for c in f)
-        if letters >= 3 and not amounts(ln) and not _has(f, _NOT_MERCHANT) and not re.search(r"\d{5,}", ln):
+        if (
+            letters >= 3
+            and not amounts(ln)
+            and not _has(f, _NOT_MERCHANT)
+            and not re.search(r"\d{5,}", ln)
+            and not _looks_like_address(ln)
+        ):
             return ln.strip(" -*:=#")[:60]
     return None
 
@@ -248,8 +439,16 @@ def _quantity(line: str, vals: list[float]) -> tuple[float | None, float | None]
 
 
 def parse_receipt_text(text: str) -> ReceiptResult:
+    # chữ dựng sẵn dấu (NFC) để cắt chuỗi theo vị trí trên bản bỏ dấu cho đúng
+    text = unicodedata.normalize("NFC", text)
     lines = [clean_ocr_numbers(ln.strip()) for ln in text.splitlines() if ln.strip()]
     r = ReceiptResult(raw_text=text, merchant=_merchant(lines), date=_parse_date(lines), kind=receipt_kind(lines))
+    r.address = _address(lines, r.merchant)
+    if r.date and r.date.hour == 0 and r.date.minute == 0 and (t := _time(lines)):
+        r.date = r.date.replace(hour=t[0], minute=t[1])
+    r.receipt_type = receipt_type(lines, r.merchant, r.kind)
+    fee = 0.0
+    vat_included = False
 
     cash = change = subtotal = discount = None
     candidates: list[tuple[int, int, float]] = []
@@ -275,6 +474,20 @@ def parse_receipt_text(text: str) -> ReceiptResult:
         if _has(f, _SUBTOTAL, fuzzy=fz):
             subtotal = vals[-1] if vals else subtotal
             first_summary = min(first_summary, i)
+            continue
+        if re.search(r"(?<![a-z])(vat|thue gtgt|thue(?! (phong|nha|xe|mat bang))|tax)(?![a-z])", f) and not _has(
+            f, _DISCOUNT
+        ):
+            if p := re.search(r"(\d{1,2}(?:[.,]\d)?)\s*%", f):
+                r.vat_rate = float(p.group(1).replace(",", "."))
+            if vals:
+                r.vat = vals[-1]
+            vat_included = vat_included or _has(f, _INCLUDED)
+            first_summary = min(first_summary, i) if i > 2 else first_summary
+            continue
+        if _has(f, _FEE) and vals:
+            fee += vals[-1]
+            first_summary = min(first_summary, i) if i > 2 else first_summary
             continue
         # OCR hay méo chữ "giảm giá" thành "giás gia", bỏ sót thì tổng bị tính trước giảm giá
         if _has(f, _NOT_ITEM) or _has(f, _DISCOUNT, fuzzy=True):
@@ -320,16 +533,19 @@ def parse_receipt_text(text: str) -> ReceiptResult:
                 sources.append(("dòng TỔNG", v, 3.0 if rank <= 1 else 2.0))
     if cash and change is not None and cash > change:
         sources.append(("tiền khách đưa − tiền thừa", cash - change, 2.0))
+    # thuế và phí dịch vụ cộng thêm vào tiền hàng, trừ khi giá đã gồm thuế
+    extra = fee + (r.vat or 0) * (not vat_included)
+    plus = " + VAT/phí" if extra else ""
     if subtotal:
         sources.append(
             (
-                "tổng tiền hàng − giảm giá" if discount else "tổng tiền hàng",
-                subtotal - (discount or 0),
-                2.0 if discount else 1.5,
+                ("tổng tiền hàng − giảm giá" if discount else "tổng tiền hàng") + plus,
+                subtotal - (discount or 0) + extra,
+                2.0 if discount or extra else 1.5,
             )
         )
     if len(r.items) >= 2:
-        sources.append(("tổng các dòng hàng", items_sum - (discount or 0), 1.5))
+        sources.append(("tổng các dòng hàng" + plus, items_sum - (discount or 0) + extra, 1.5))
 
     def variants(v: float) -> list[tuple[float, float]]:
         out = [(v, 1.0)]
@@ -341,10 +557,15 @@ def parse_receipt_text(text: str) -> ReceiptResult:
             out.append((round(v / 1000) * 1000, 0.8))
         return out
 
+    # hai nguồn độc lập khớp đúng từng đồng thì tin luôn, không "sửa" số lẻ do VAT thành số tròn
+    exact: dict[float, set[str]] = {}
+    for name, v, _ in sources:
+        exact.setdefault(float(round(v)), set()).add(name)
+    agreed = any(len(names) >= 2 for names in exact.values())
     votes: dict[float, float] = {}
     supporters: dict[float, set[str]] = {}
     for name, v, w in sources:
-        for value, k in variants(v):
+        for value, k in [(v, 1.0)] if agreed else variants(v):
             key = float(round(value))
             votes[key] = votes.get(key, 0.0) + w * k
             supporters.setdefault(key, set()).add(name)

@@ -25,6 +25,16 @@ STORES = [
     ("PHỞ THÌN BỜ HỒ", ["Phở tái lăn", "Quẩy", "Trà đá", "Phở chín"]),
     ("CO.OPMART", ["Khăn giấy Pulppy", "Nước rửa chén Sunlight", "Bánh quy Cosy", "Kem đánh răng P/S"]),
 ]
+# loại hóa đơn đúng của từng cửa hàng, để đo phần đoán loại
+STORE_TYPE = {
+    "CIRCLE K": "Sinh hoạt",
+    "WINMART+": "Sinh hoạt",
+    "BÁCH HÓA XANH": "Sinh hoạt",
+    "HIGHLANDS COFFEE": "Ăn uống",
+    "NHÀ THUỐC LONG CHÂU": "Sức khỏe",
+    "PHỞ THÌN BỜ HỒ": "Ăn uống",
+    "CO.OPMART": "Sinh hoạt",
+}
 STREETS = ["Lê Lợi", "Nguyễn Huệ", "Trần Hưng Đạo", "Hai Bà Trưng", "Cầu Giấy", "Phạm Văn Đồng", "Lý Thường Kiệt"]
 TOTAL_LABELS = ["TỔNG CỘNG", "Tổng thanh toán", "TỔNG TIỀN", "Thanh toán", "KHÁCH PHẢI TRẢ", "Tổng cộng"]
 FONTS = [
@@ -44,6 +54,10 @@ class Label:
     total: int
     date: str
     items: list[tuple[str, int]]
+    time: str = ""
+    address: str = ""
+    vat: int = 0
+    type: str = ""
 
 
 def money(v: int, style: int) -> str:
@@ -69,21 +83,33 @@ def make_receipt(rnd: random.Random, idx: int) -> tuple[Image.Image, Label, str]
         items.append((name, qty, price))
     subtotal = sum(q * p for _, q, p in items)
     discount = rnd.choice([0, 0, 0, 5000, 10000]) if subtotal > 50000 else 0
-    total = subtotal - discount
+    vat_rate = rnd.choice([0, 0, 8, 10])
+    vat = (subtotal - discount) * vat_rate // 10000 * 100
+    total = subtotal - discount + vat
+    address = f"{rnd.randint(1, 300)} {rnd.choice(STREETS)}, Q.{rnd.randint(1, 12)}"
+    split_time = rnd.random() < 0.3
     cash = next(c for c in (50000, 100000, 200000, 500000, 1000000) if c >= total)
 
     w = 46
     rows: list[tuple[str, str]] = []
     rows += [
         ("c", store),
-        ("c", f"{rnd.randint(1, 300)} {rnd.choice(STREETS)}, Q.{rnd.randint(1, 12)}"),
+        ("c", rnd.choice(["", "Địa chỉ: ", "Đ/c: "]) + address),
         ("c", f"ĐT: 0{rnd.randint(200000000, 999999999)}"),
         ("c", "HÓA ĐƠN BÁN HÀNG"),
         (
             "l",
             rnd.choice(["Ngày: ", "Ngày bán: ", ""])
-            + when.strftime(rnd.choice(["%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M", "%d/%m/%y %H:%M"])),
+            + when.strftime(
+                rnd.choice(["%d/%m/%Y", "%d-%m-%Y"])
+                if split_time
+                else rnd.choice(["%d/%m/%Y %H:%M", "%d-%m-%Y %H:%M", "%d/%m/%y %H:%M"])
+            ),
         ),
+    ]
+    if split_time:
+        rows.append(("l", when.strftime(rnd.choice(["Giờ: %H:%M", "Giờ vào: %H:%M"]))))
+    rows += [
         ("l", f"Số HĐ: {rnd.randint(10000, 99999)}"),
         ("l", "-" * w),
         ("l", "Tên hàng".ljust(18) + "SL".rjust(4) + "Đ.Giá".rjust(11) + "T.Tiền".rjust(13)),
@@ -100,6 +126,8 @@ def make_receipt(rnd: random.Random, idx: int) -> tuple[Image.Image, Label, str]
     rows.append(("l", "Tổng tiền hàng:".ljust(w - 14) + money(subtotal, style).rjust(14)))
     if discount:
         rows.append(("l", "Giảm giá:".ljust(w - 14) + money(discount, style).rjust(14)))
+    if vat:
+        rows.append(("l", f"Thuế VAT ({vat_rate}%):".ljust(w - 14) + money(vat, style).rjust(14)))
     rows.append(("l", (rnd.choice(TOTAL_LABELS) + ":").ljust(w - 14) + money(total, style).rjust(14)))
     rows.append(("l", "Tiền khách đưa:".ljust(w - 14) + money(cash, style).rjust(14)))
     rows.append(("l", "Tiền thừa:".ljust(w - 14) + money(cash - total, style).rjust(14)))
@@ -127,7 +155,17 @@ def make_receipt(rnd: random.Random, idx: int) -> tuple[Image.Image, Label, str]
     img.convert("RGB").save(buf, "JPEG", quality=rnd.randint(55, 85))
     img = Image.open(io.BytesIO(buf.getvalue()))
     text = "\n".join(t for _, t in rows)
-    label = Label(f"receipt_{idx:03d}.jpg", store, total, when.date().isoformat(), [(n, q * p) for n, q, p in items])
+    label = Label(
+        f"receipt_{idx:03d}.jpg",
+        store,
+        total,
+        when.date().isoformat(),
+        [(n, q * p) for n, q, p in items],
+        time=when.strftime("%H:%M"),
+        address=address,
+        vat=vat,
+        type=STORE_TYPE[store],
+    )
     return img, label, text
 
 

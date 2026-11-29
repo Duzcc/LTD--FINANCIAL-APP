@@ -142,3 +142,61 @@ def test_chu_d_cuoi_so_bi_doc_thanh_chu_so():
     assert clean_ocr_numbers("Tổng thanh toán  318.0006") == "Tổng thanh toán  318.000"
     assert clean_ocr_numbers("Giảm gia:  10.0000") == "Giảm gia:  10.000"
     assert clean_ocr_numbers("SĐT 0898396784") == "SĐT 0898396784"
+
+
+PHARMACY = """NHÀ THUỐC LONG CHÂU
+Địa chỉ: 25 Phố Huế, P. Hàng Bài, Q. Hoàn Kiếm
+ĐT: 0901234567
+HÓA ĐƠN BÁN HÀNG
+Ngày: 29/11/2026
+Giờ: 14:35
+Tên hàng           SL     Đ.Giá     T.Tiền
+Panadol Extra       2    25.000     50.000
+Vitamin C 500mg     1   120.000    120.000
+Tổng tiền hàng:                    170.000
+Thuế VAT (10%):                     17.000
+Tổng thanh toán:                   187.000
+Tiền khách đưa:                    200.000
+Tiền thừa:                          13.000"""
+
+
+def test_doc_dia_chi_gio_vat_va_loai_hoa_don():
+    r = parse_receipt_text(PHARMACY)
+    assert r.merchant == "NHÀ THUỐC LONG CHÂU"
+    assert r.address == "25 Phố Huế, P. Hàng Bài, Q. Hoàn Kiếm"
+    assert (r.date.day, r.date.hour, r.date.minute) == (29, 14, 35)
+    assert r.vat == 17_000 and r.vat_rate == 10
+    assert r.total == 187_000 and r.confidence >= 0.8
+    assert [(i.name, i.amount, i.quantity, i.unit_price) for i in r.items] == [
+        ("Panadol Extra", 50_000, 2, 25_000),
+        ("Vitamin C 500mg", 120_000, 1, 120_000),
+    ]
+    # địa chỉ có "Phố" không làm hóa đơn nhà thuốc thành ăn uống
+    assert r.receipt_type == "Sức khỏe"
+
+
+def test_tong_tien_hang_cong_vat_khi_thieu_dong_tong():
+    r = parse_receipt_text("QUÁN CƠM A\nCơm gà 45.000\nTrà đá 5.000\nTổng tiền hàng 50.000\nVAT 8% 4.000")
+    assert r.total == 54_000 and r.vat == 4_000
+    assert r.receipt_type == "Ăn uống"
+
+
+def test_gia_da_gom_vat_thi_khong_cong_them():
+    r = parse_receipt_text(
+        "CIRCLE K\nBánh mì 20.000\nNước suối 10.000\nTổng tiền hàng 30.000\nGiá đã bao gồm VAT 2.727"
+    )
+    assert r.total == 30_000 and r.vat == 2_727
+
+
+def test_tien_thue_phong_khong_phai_vat():
+    r = parse_receipt_text("PHIẾU THU\nTiền thuê phòng tháng 11 3.000.000\nTiền điện 450.000\nTổng cộng 3.450.000")
+    assert r.vat is None and r.total == 3_450_000
+
+
+def test_ai_doc_anh_tra_ve_dia_chi_va_vat():
+    r = from_llm_json(
+        '{"kind":"expense","merchant":"Highlands Coffee","address":"12 Lê Lợi, Q.1","date":"2026-11-29 08:15",'
+        '"total":59400,"vat":5400,"vatRate":10,"items":[{"name":"Phin sữa đá","amount":54000}]}'
+    )
+    assert r.address == "12 Lê Lợi, Q.1" and r.vat == 5_400 and r.vat_rate == 10
+    assert r.receipt_type == "Ăn uống" and r.date.hour == 8

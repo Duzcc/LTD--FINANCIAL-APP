@@ -102,6 +102,15 @@ Hai điều chỉnh giúp mô hình nhỏ đọc đúng số: đưa số tiền 
 | Tesseract (Docker trên Render) | thường | 100% | 95% | 0 |
 | Tesseract | kém | 73% | 65% | 0 |
 
+Ngoài tổng tiền còn đọc địa chỉ, giờ (kể cả in ở dòng riêng), thuế VAT nếu hóa đơn có in, và loại hóa đơn theo từ khóa
+đặc trưng (nhà thuốc → Sức khỏe, cà phê → Ăn uống, siêu thị → Sinh hoạt...). Loại trùng tên danh mục thì gán luôn danh mục đó.
+Bộ 40 ảnh mới (một nửa có VAT, ba phần mười in giờ ở dòng riêng), Apple Vision:
+
+| Ảnh | Tổng tiền | Ngày | Giờ | Địa chỉ | VAT | Loại hóa đơn | Sai mà vẫn tin cậy ≥ 0,8 |
+|---|---|---|---|---|---|---|---|
+| thường | 100% | 100% | 100% | 100% | 100% | 97,5% | 0 |
+| kém | 97,5% | 97,5% | 87,5% | 77,5% | 90,5% | 95% | 0 |
+
 Tổng tiền được bỏ phiếu từ nhiều chỗ trên hóa đơn (dòng tổng, tiền khách đưa − tiền thừa, tổng tiền hàng − giảm giá,
 cộng các dòng hàng). Chỉ một chỗ cho ra số đó, hoặc chưa thấy số thực trả, thì độ tin cậy dưới 0,8 để app hỏi lại người dùng.
 Tesseract đọc ảnh theo ba cách (ngưỡng thường, xóa bóng rồi lấy ngưỡng, ảnh xám) và giữ bản chắc nhất.

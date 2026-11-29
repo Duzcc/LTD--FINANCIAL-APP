@@ -135,7 +135,11 @@ class ReceiptLine(CamelModel):
 
 class ReceiptResponse(CamelModel):
     merchant: str | None
+    address: str | None = None
     total: float | None
+    vat: float | None = None
+    vat_rate: float | None = None
+    receipt_type: str | None = Field(default=None, description="Loại hóa đơn theo từ khóa, ví dụ Ăn uống, Sức khỏe")
     date: datetime | None
     items: list[ReceiptLine]
     note: str

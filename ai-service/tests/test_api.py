@@ -218,3 +218,16 @@ async def test_openai_compat_propose_and_fallback(monkeypatch):
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+def test_receipt_text_endpoint_maps_type_to_category(client):
+    from tests.test_receipts import PHARMACY
+
+    cats = [
+        {"id": "food", "name": "Ăn uống"},
+        {"id": "health", "name": "Sức khỏe"},
+        {"id": "salary", "name": "Lương", "income": True},
+    ]
+    body = client.post("/v1/receipts/parse-text", json={"text": PHARMACY, "categories": cats}).json()
+    assert body["receiptType"] == "Sức khỏe" and body["categoryId"] == "health"
+    assert body["address"].startswith("25 Phố Huế") and body["vat"] == 17_000

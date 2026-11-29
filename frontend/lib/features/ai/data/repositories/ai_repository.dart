@@ -134,17 +134,35 @@ class AiRepository {
     final income = k == EntryKind.income;
     String? sameKind(String? id) => p.category(id)?.income == income ? id : null;
     final hint = r.note.isEmpty ? (r.merchant ?? '') : r.note;
-    final categoryId = sameKind(r.categoryId) ?? (hint.isEmpty ? null : _model.suggest(hint, income: income));
-    return r.categorized(k, categoryId, [
+    // đổi thu/chi thì loại hóa đơn tính lại theo từ khóa
+    final type = kind == null || kind == r.kind ? r.receiptType : receiptType(r.rawText.split('\n'), r.merchant, k);
+    final categoryId = (kind == null || kind == r.kind ? sameKind(r.categoryId) : null) ??
+        _byType(type, income) ??
+        (hint.isEmpty ? null : _model.suggest(hint, income: income));
+    return r.copyWith(kind: k, categoryId: categoryId, receiptType: type, items: [
       for (final i in r.items)
         i.withCategory(sameKind(i.categoryId) ?? _model.suggest(i.name, income: income) ?? categoryId)
     ]);
+  }
+
+  // loại hóa đơn trùng tên danh mục của người dùng thì dùng luôn
+  String? _byType(String? type, bool income) {
+    if (type == null) return null;
+    final key = receiptKey(type);
+    final same = p.categories.where((c) => c.income == income);
+    return (same.where((c) => receiptKey(c.name) == key).firstOrNull ??
+            same.where((c) => receiptKey(c.name).contains(key) || key.contains(receiptKey(c.name))).firstOrNull)
+        ?.id;
   }
 
   ReceiptResult parseLocally(String text, {String source = 'trên thiết bị'}) {
     final r = parseReceipt(text);
     return categorize(ReceiptResult(
         merchant: r.merchant,
+        address: r.address,
+        vat: r.vat,
+        vatRate: r.vatRate,
+        receiptType: r.receiptType,
         total: r.total,
         date: r.date,
         note: r.note,

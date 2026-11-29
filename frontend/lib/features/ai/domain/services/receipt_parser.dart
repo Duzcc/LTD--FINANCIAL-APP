@@ -24,13 +24,18 @@ class ReceiptLineItem {
 class ParsedReceipt {
   ParsedReceipt(
       {this.merchant,
+      this.address,
+      this.vat,
+      this.vatRate,
+      this.receiptType,
       this.total,
       this.date,
       this.items = const [],
       this.confidence = 0,
       this.checks = const [],
       this.kind = EntryKind.expense});
-  final String? merchant;
+  final String? merchant, address, receiptType;
+  final double? vat, vatRate;
   final EntryKind kind;
   final double? total;
   final DateTime? date;
@@ -41,6 +46,192 @@ class ParsedReceipt {
   String get note => merchant != null && items.isNotEmpty
       ? '$merchant: ${items.take(3).map((i) => i.name).join(', ')}'
       : merchant ?? items.take(3).map((i) => i.name).join(', ');
+}
+
+const _fee = ['phi dich vu', 'service charge', 'phu thu'];
+// dòng thuế chỉ để thông báo, giá đã gồm thuế thì không cộng thêm
+const _included = ['da bao gom', 'bao gom', 'da gom', 'gia da', 'included', 'incl'];
+final _addressPrefix = RegExp(r'^\s*(dia chi|d/c|dc|add(ress)?)\s*[:.\-]?\s*');
+final _addressWords = RegExp(
+    r'\b(so|duong|pho|ngo|hem|kiet|phuong|quan|huyen|xa|thi tran|tp|thanh pho|tinh|ward|district|street|p\.|q\.|tt\.)(?![a-z])');
+final _vatLine = RegExp(r'(?<![a-z])(vat|thue gtgt|thue(?! (phong|nha|xe|mat bang))|tax)(?![a-z])');
+final _time = RegExp(r'(?<!\d)([01]?\d|2[0-3])\s*[:h]\s*([0-5]\d)(?::[0-5]\d)?(?!\d)');
+
+// loại hóa đơn theo từ khóa đặc trưng, giống bên máy chủ; tên loại trùng tên danh mục mặc định
+const receiptTypes = <String, List<String>>{
+  'Ăn uống': [
+    'nha hang',
+    'quan an',
+    'cafe',
+    'ca phe',
+    'coffee',
+    'tra sua',
+    'milk tea',
+    'pho',
+    'bun',
+    'com',
+    'banh mi',
+    'lau',
+    'nuong',
+    'buffet',
+    'pizza',
+    'do uong',
+    'highlands',
+    'phuc long',
+    'katinat',
+    'starbucks',
+    'kfc',
+    'lotteria',
+    'jollibee',
+    'gong cha',
+    'the coffee house',
+    'trung nguyen',
+    'an uong',
+    'food'
+  ],
+  'Sức khỏe': [
+    'nha thuoc',
+    'quay thuoc',
+    'pharmacity',
+    'long chau',
+    'an khang',
+    'thuoc',
+    'benh vien',
+    'phong kham',
+    'nha khoa',
+    'kham benh',
+    'xet nghiem',
+    'y te',
+    'vitamin',
+    'pharmacy',
+    'hospital',
+    'clinic'
+  ],
+  'Đi lại': [
+    'xang',
+    'petrolimex',
+    'pvoil',
+    'dau diesel',
+    'grab',
+    'taxi',
+    've xe',
+    'gui xe',
+    'bai do',
+    'vetc',
+    'phi duong bo',
+    'sua xe',
+    'rua xe',
+    'be group',
+    'xanh sm',
+    'parking'
+  ],
+  'Sinh hoạt': [
+    'sieu thi',
+    'winmart',
+    'bach hoa xanh',
+    'coopmart',
+    'co.opmart',
+    'co.op',
+    'circle k',
+    '7-eleven',
+    'gs25',
+    'familymart',
+    'ministop',
+    'tap hoa',
+    'tien dien',
+    'evn',
+    'nuoc sach',
+    'cap nuoc',
+    'internet',
+    'viettel',
+    'vnpt',
+    'fpt',
+    'gas',
+    'aeon',
+    'lotte mart',
+    'go!',
+    'big c',
+    'mm mega'
+  ],
+  'Nhà cửa': ['tien nha', 'thue phong', 'tien phong', 'noi that', 'ikea', 'vat lieu', 'sua chua nha', 'dien may'],
+  'Bản thân': [
+    'quan ao',
+    'thoi trang',
+    'uniqlo',
+    'my pham',
+    'guardian',
+    'hasaki',
+    'cat toc',
+    'spa',
+    'nail',
+    'gym',
+    'fahasa',
+    'nha sach',
+    'cgv',
+    'lotte cinema',
+    've xem phim',
+    'giay dep'
+  ],
+  'Con cái': ['hoc phi', 'mam non', 'sua bot', 'bim', 'ta giay', 'do choi', 'kids', 'tre em'],
+  'Lương': ['phieu luong', 'bang luong', 'thuc linh', 'luong thuc nhan'],
+  'Thu nhập khác': ['hoan tien', 'tien hoan', 'refund', 'nhan chuyen khoan', 'nhan tien tu'],
+};
+const _incomeTypes = {'Lương', 'Thu nhập khác'};
+
+String _dots(String f) => f.replaceAll(RegExp(r'\s*\.\s*'), '.');
+
+bool _looksLikeAddress(String ln) {
+  final f = receiptKey(ln);
+  // "49 Lý Thường Kiệt, Q.4": số nhà rồi tên đường, OCR hay đọc "Q.4" thành "0.4"
+  final street = RegExp(r'^\d{1,4}[a-z]?(/\d+)?\s+[a-z]').hasMatch(f);
+  return _addressPrefix.hasMatch(f) ||
+      ((_addressWords.hasMatch(f) || street) && ln.contains(',') && receiptAmounts(ln).isEmpty);
+}
+
+String? _address(List<String> lines, String? merchant) {
+  for (final ln in lines.take(10)) {
+    if (merchant != null && ln.startsWith(merchant)) continue;
+    final f = receiptKey(ln);
+    final prefix = _addressPrefix.firstMatch(f);
+    if (prefix == null && RegExp(r'\b(dt|tel|hotline|mst|ma so thue)\b').hasMatch(f)) continue;
+    if (_looksLikeAddress(ln)) {
+      // bỏ dấu không đổi độ dài chuỗi nên cắt bản gốc theo vị trí trên bản bỏ dấu
+      final value = ln.substring(prefix?.end ?? 0).replaceAll(RegExp(r'^[\s\-*:=#]+|[\s\-*:=#]+$'), '');
+      return value.isEmpty ? null : value;
+    }
+  }
+  return null;
+}
+
+/// Đếm từ khóa đặc trưng, tên quán nặng gấp 3 lần một dòng thường.
+String? receiptType(List<String> lines, String? merchant, EntryKind kind) {
+  final scores = <String, double>{};
+  final all = [if (merchant != null) merchant, ...lines.take(40)];
+  for (var i = 0; i < all.length; i++) {
+    final isMerchant = merchant != null && i == 0;
+    // địa chỉ có "Phố", "Quận" bỏ dấu giống "phở", "quán"
+    if (!isMerchant && _looksLikeAddress(all[i])) continue;
+    final f = ' ${_dots(receiptKey(all[i])).replaceAll(RegExp(r'[^\w.!\-]+'), ' ')} ';
+    for (final MapEntry(key: name, value: keys) in receiptTypes.entries) {
+      if (_incomeTypes.contains(name) != (kind == EntryKind.income)) continue;
+      final hits = keys.where((k) => f.contains(' $k ')).length;
+      if (hits > 0) scores[name] = (scores[name] ?? 0) + (isMerchant ? 3 : 1) * hits;
+    }
+  }
+  if (scores.isEmpty) return null;
+  return scores.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+}
+
+(int, int)? _timeOf(List<String> lines) {
+  // giờ hay in ở dòng riêng: "Giờ: 14:35"
+  for (final ln in lines) {
+    final f = receiptKey(ln);
+    final t = _time.firstMatch(f);
+    if (t != null && RegExp(r'\b(gio|time|luc|thoi gian|vao|ra)\b').hasMatch(f)) {
+      return (int.parse(t[1]!), int.parse(t[2]!));
+    }
+  }
+  return null;
 }
 
 const _from = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ';
@@ -246,15 +437,18 @@ String? _merchant(List<String> lines) {
   String strip(String s) => s.replaceAll(RegExp(r'^[\s\-*:=#]+|[\s\-*:=#]+$'), '');
   final top = lines.take(8).toList();
   for (final ln in top) {
-    final f = receiptKey(ln);
-    if (knownMerchants.any(f.contains)) return strip(ln);
+    // OCR hay tách "CO.OP" thành "CO. OP"
+    if (knownMerchants.any(_dots(receiptKey(ln)).contains)) {
+      return strip(ln).replaceAll(RegExp(r'\s*\.\s*(?=\w)'), '.');
+    }
   }
   for (final ln in top.take(5)) {
     final f = receiptKey(ln);
     if (RegExp(r'[a-z]').allMatches(f).length >= 3 &&
         receiptAmounts(ln).isEmpty &&
         !_has(f, _notMerchant) &&
-        !RegExp(r'\d{5,}').hasMatch(ln)) {
+        !RegExp(r'\d{5,}').hasMatch(ln) &&
+        !_looksLikeAddress(ln)) {
       return strip(ln);
     }
   }
@@ -267,7 +461,10 @@ ParsedReceipt parseReceipt(String text) {
       if (l.trim().isNotEmpty) cleanOcrNumbers(l.trim())
   ];
   final merchant = _merchant(lines);
-  double? cash, change, subtotal, discount;
+  final kind = receiptKind(lines);
+  double? cash, change, subtotal, discount, vat, vatRate;
+  var fee = 0.0;
+  var vatIncluded = false;
   final candidates = <(int rank, double value)>[];
   var firstSummary = lines.length;
   for (var i = 0; i < lines.length; i++) {
@@ -292,6 +489,19 @@ ParsedReceipt parseReceipt(String text) {
     if (_has(f, _subtotal, fuzzy: !exact)) {
       if (vals.isNotEmpty) subtotal = vals.last;
       firstSummary = math.min(firstSummary, i);
+      continue;
+    }
+    if (_vatLine.hasMatch(f) && !_has(f, _discount)) {
+      final p = RegExp(r'(\d{1,2}(?:[.,]\d)?)\s*%').firstMatch(f);
+      if (p != null) vatRate = double.parse(p[1]!.replaceAll(',', '.'));
+      if (vals.isNotEmpty) vat = vals.last;
+      vatIncluded = vatIncluded || _has(f, _included);
+      if (i > 2) firstSummary = math.min(firstSummary, i);
+      continue;
+    }
+    if (_has(f, _fee) && vals.isNotEmpty) {
+      fee += vals.last;
+      if (i > 2) firstSummary = math.min(firstSummary, i);
       continue;
     }
     // OCR hay méo chữ "giảm giá" thành "giás gia", bỏ sót thì tổng bị tính trước giảm giá
@@ -354,14 +564,17 @@ ParsedReceipt parseReceipt(String text) {
     }
   }
   if (cash != null && change != null && cash > change) sources.add(('tiền khách đưa − tiền thừa', cash - change, 2));
+  // thuế và phí dịch vụ cộng thêm vào tiền hàng, trừ khi giá đã gồm thuế
+  final extra = fee + (vatIncluded ? 0 : vat ?? 0);
+  final plus = extra > 0 ? ' + VAT/phí' : '';
   if (subtotal != null) {
     sources.add((
-      discount != null ? 'tổng tiền hàng − giảm giá' : 'tổng tiền hàng',
-      subtotal - (discount ?? 0),
-      discount != null ? 2 : 1.5
+      '${discount != null ? 'tổng tiền hàng − giảm giá' : 'tổng tiền hàng'}$plus',
+      subtotal - (discount ?? 0) + extra,
+      discount != null || extra > 0 ? 2 : 1.5
     ));
   }
-  if (items.length >= 2) sources.add(('tổng các dòng hàng', itemsSum - (discount ?? 0), 1.5));
+  if (items.length >= 2) sources.add(('tổng các dòng hàng$plus', itemsSum - (discount ?? 0) + extra, 1.5));
 
   List<(double, double)> variants(double v) {
     final out = [(v, 1.0)];
@@ -376,10 +589,16 @@ ParsedReceipt parseReceipt(String text) {
     return out;
   }
 
+  // hai nguồn độc lập khớp đúng từng đồng thì tin luôn, không "sửa" số lẻ do VAT thành số tròn
+  final exact = <double, Set<String>>{};
+  for (final (name, v, _) in sources) {
+    (exact[v.roundToDouble()] ??= {}).add(name);
+  }
+  final agreed = exact.values.any((names) => names.length >= 2);
   final votes = <double, double>{};
   final supporters = <double, Set<String>>{};
   for (final (name, v, w) in sources) {
-    for (final (value, k) in variants(v)) {
+    for (final (value, k) in agreed ? [(v, 1.0)] : variants(v)) {
       final key = value.roundToDouble();
       votes[key] = (votes[key] ?? 0) + w * k;
       (supporters[key] ??= {}).add(name);
@@ -405,7 +624,9 @@ ParsedReceipt parseReceipt(String text) {
       checks = ['số lớn nhất trên hóa đơn'];
     }
   }
-  final date = _parseDate(lines);
+  var date = _parseDate(lines);
+  final time = date != null && date.hour == 0 && date.minute == 0 ? _timeOf(lines) : null;
+  if (date != null && time != null) date = DateTime(date.year, date.month, date.day, time.$1, time.$2);
   if (date != null) confidence += 0.03;
   if (merchant != null) confidence += 0.02;
   // chỉ một chỗ trên hóa đơn cho ra số này, không có gì đối chiếu thì để người dùng xem lại
@@ -413,8 +634,12 @@ ParsedReceipt parseReceipt(String text) {
   final paid = checks.contains('dòng TỔNG') || checks.contains('tiền khách đưa − tiền thừa');
   if (checks.length < 2 || !paid) confidence = math.min(confidence, 0.75);
   return ParsedReceipt(
-      kind: receiptKind(lines),
+      kind: kind,
       merchant: merchant,
+      address: _address(lines, merchant),
+      vat: vat,
+      vatRate: vatRate,
+      receiptType: receiptType(lines, merchant, kind),
       total: total,
       date: date,
       items: items,

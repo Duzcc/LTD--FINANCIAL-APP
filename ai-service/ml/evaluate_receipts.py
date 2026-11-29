@@ -39,7 +39,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--hard", action="store_true", help="ảnh chụp kém: nghiêng, tối, đổ bóng, mờ")
     args = ap.parse_args(argv)
     rnd = random.Random(args.seed)
-    ok_total = ok_date = ok_merchant = 0
+    ok_total = ok_date = ok_merchant = ok_time = ok_address = ok_vat = ok_type = with_vat = 0
     conf_ok, conf_bad, engine, secs = [], [], None, 0.0
     for i in range(args.n):
         img, label, _ = make_receipt(rnd, i)
@@ -60,6 +60,11 @@ def main(argv: list[str] | None = None) -> None:
         (conf_ok if good else conf_bad).append(r.confidence)
         ok_date += bool(r.date and r.date.date().isoformat() == label.date)
         ok_merchant += bool(r.merchant and fold(label.merchant)[:6] in fold(r.merchant))
+        ok_time += bool(r.date and r.date.strftime("%H:%M") == label.time)
+        ok_address += bool(r.address and fold(label.address.split(",")[0]) in fold(r.address))
+        with_vat += bool(label.vat)
+        ok_vat += bool(label.vat) and r.vat == label.vat
+        ok_type += r.receipt_type == label.type
         if args.show_errors and not good and r.confidence >= 0.8:
             print(f"--- #{i} cần {label.total}, đọc {r.total} (tin cậy {r.confidence})\n{text}\n")
     n = args.n
@@ -70,6 +75,10 @@ def main(argv: list[str] | None = None) -> None:
         "total_accuracy": round(ok_total / n, 3),
         "date_accuracy": round(ok_date / n, 3),
         "merchant_accuracy": round(ok_merchant / n, 3),
+        "time_accuracy": round(ok_time / n, 3),
+        "address_accuracy": round(ok_address / n, 3),
+        "vat_accuracy": round(ok_vat / max(1, with_vat), 3),
+        "type_accuracy": round(ok_type / n, 3),
         "avg_seconds": round(secs / n, 2),
         "confidence_when_correct": round(sum(conf_ok) / max(1, len(conf_ok)), 2),
         "confidence_when_wrong": round(sum(conf_bad) / max(1, len(conf_bad)), 2),

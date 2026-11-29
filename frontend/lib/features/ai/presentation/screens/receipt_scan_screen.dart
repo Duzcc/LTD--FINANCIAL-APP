@@ -8,11 +8,9 @@ import 'package:finance_app/core/network/api_client.dart';
 import 'package:finance_app/core/widgets/finance_ui.dart';
 import 'package:finance_app/core/widgets/photo_picker.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
-import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/ai/domain/entities/ai_models.dart';
 import 'package:finance_app/features/ai/data/repositories/ai_repository.dart';
-import 'package:finance_app/features/ai/domain/services/quick_parser.dart';
-import 'package:finance_app/features/ai/presentation/widgets/quick_entry_sheet.dart';
+import 'package:finance_app/features/ai/presentation/widgets/receipt_review_card.dart';
 
 class ReceiptScanScreen extends StatefulWidget {
   const ReceiptScanScreen({super.key, this.repository});
@@ -24,8 +22,6 @@ class ReceiptScanScreen extends StatefulWidget {
 
 class _ReceiptScanScreenState extends State<ReceiptScanScreen> with BusyState {
   final pasted = TextEditingController();
-  final total = TextEditingController();
-  final note = TextEditingController();
   String? imagePath;
   ReceiptResult? result;
   bool showPaste = false, showText = false;
@@ -35,8 +31,6 @@ class _ReceiptScanScreenState extends State<ReceiptScanScreen> with BusyState {
   @override
   void dispose() {
     pasted.dispose();
-    total.dispose();
-    note.dispose();
     super.dispose();
   }
 
@@ -57,8 +51,6 @@ class _ReceiptScanScreenState extends State<ReceiptScanScreen> with BusyState {
     }
     setState(() {
       result = r;
-      total.text = r.total == null ? '' : formatAmountInput(r.total!);
-      note.text = r.note.isEmpty ? 'Hóa đơn' : r.note;
       if (r.total == null) error = 'Không tìm thấy tổng tiền — hãy nhập tay hoặc chụp lại rõ hơn.';
     });
   }
@@ -79,43 +71,9 @@ class _ReceiptScanScreenState extends State<ReceiptScanScreen> with BusyState {
     });
   }
 
-  Future<void> create() async {
-    final r = result;
-    final amount = parseAmount(total.text);
-    if (r == null || amount == null || amount <= 0) {
-      message(context, 'Nhập tổng tiền hợp lệ.');
-      return;
-    }
-    final p = context.read<FinanceProvider>();
-    final now = DateTime.now();
-    final d = r.date;
-    final date = d == null || DateUtils.isSameDay(d, now)
-        ? now
-        : DateTime(d.year, d.month, d.day, d.hour == 0 ? 12 : d.hour, d.minute);
-    await openParsedEntry(
-        context,
-        ParsedEntry(
-            kind: r.kind,
-            amount: amount,
-            date: date,
-            note: note.text.trim().isEmpty ? 'Hóa đơn' : note.text.trim(),
-            categoryId: p.category(r.categoryId) == null ? null : r.categoryId,
-            walletId: p.wallets.firstOrNull?.id,
-            confidence: r.confidence),
-        photo: imagePath);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final p = context.watch<FinanceProvider>();
     final r = result;
-    final level = r == null
-        ? null
-        : r.confidence >= 0.8
-            ? (AppColors.primaryGreen, 'Tin cậy cao')
-            : r.confidence >= 0.55
-                ? (AppColors.accentYellow, 'Nên kiểm tra lại')
-                : (AppColors.accentRed, 'Độ tin cậy thấp — kiểm tra kỹ');
     return FinancePage(
         title: 'Quét hóa đơn',
         child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -182,84 +140,35 @@ class _ReceiptScanScreenState extends State<ReceiptScanScreen> with BusyState {
             Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(error!, style: const TextStyle(color: AppColors.accentRed))),
-          if (r != null && level != null) ...[
+          if (r != null) ...[
             const SectionTitle('Kết quả'),
-            Panel(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(
-                    child: Text(r.merchant ?? 'Cửa hàng không rõ',
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-                Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration:
-                        BoxDecoration(color: level.$1.withValues(alpha: .12), borderRadius: BorderRadius.circular(20)),
-                    child: Text('${level.$2} • ${(r.confidence * 100).round()}%',
-                        style: TextStyle(fontSize: 11, color: level.$1, fontWeight: FontWeight.w600))),
-              ]),
-              if (r.date != null) Text('Ngày ${dayLabel(r.date!)}'),
-              if (r.checks.isNotEmpty)
-                Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text('Tổng tiền khớp với: ${r.checks.join(', ')}',
-                        style: const TextStyle(fontSize: 11, color: AppColors.textSecondary))),
-              const Divider(),
-              for (final i in r.items)
-                Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(children: [
-                      Expanded(
-                          child: Text(
-                              i.quantity == null || i.quantity == 1 ? i.name : '${i.name} × ${i.quantity!.round()}',
-                              style: const TextStyle(fontSize: 13))),
-                      Text(money(i.amount, p.currency), style: const TextStyle(fontSize: 13)),
-                    ])),
-              if (r.items.isNotEmpty) const Divider(),
-              SegmentedButton<EntryKind>(
-                  segments: const [
-                    ButtonSegment(value: EntryKind.expense, label: Text('Khoản chi'), icon: Icon(Icons.arrow_upward)),
-                    ButtonSegment(value: EntryKind.income, label: Text('Khoản thu'), icon: Icon(Icons.arrow_downward)),
-                  ],
-                  selected: {
-                    r.kind
-                  },
-                  showSelectedIcon: false,
-                  onSelectionChanged: (s) => setState(() => result = repo.categorize(r, s.first))),
-              const SizedBox(height: 12),
-              TextField(
-                  key: const ValueKey('receipt-total'),
-                  controller: total,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [AmountInputFormatter()],
-                  style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 20,
-                      color: r.kind == EntryKind.income ? AppColors.primaryGreen : AppColors.accentRed),
-                  decoration: InputDecoration(labelText: 'Tổng cộng', suffixText: p.currency)),
-              const SizedBox(height: 8),
-              TextField(controller: note, decoration: const InputDecoration(labelText: 'Ghi chú')),
-              if (p.category(r.categoryId) != null)
-                Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text('Danh mục gợi ý: ${p.category(r.categoryId)!.name}')),
-              if (r.rawText.isNotEmpty)
-                TextButton(
-                    onPressed: () => setState(() => showText = !showText),
-                    child: Text(showText ? 'Ẩn văn bản nhận dạng' : 'Xem văn bản nhận dạng')),
-              if (showText)
-                Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(8),
-                    color: AppColors.backgroundBeige,
-                    child: Text(r.rawText, style: const TextStyle(fontFamily: 'monospace', fontSize: 11))),
-              const SizedBox(height: 12),
-              SizedBox(
+            // cùng thẻ xác nhận với khung chat: tách theo danh mục, chọn ví, ghi đúng thu hay chi
+            ReceiptReviewCard(
+                key: ObjectKey(r),
+                receipt: r,
+                imagePath: imagePath,
+                onSaved: (entries) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(entries.length > 1
+                          ? 'Đã ghi ${entries.length} giao dịch từ hóa đơn.'
+                          : 'Đã ghi giao dịch từ hóa đơn.')));
+                  Navigator.pop(context, true);
+                }),
+            if (r.checks.isNotEmpty)
+              Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('Tổng tiền khớp với: ${r.checks.join(', ')}',
+                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary))),
+            if (r.rawText.isNotEmpty)
+              TextButton(
+                  onPressed: () => setState(() => showText = !showText),
+                  child: Text(showText ? 'Ẩn văn bản nhận dạng' : 'Xem văn bản nhận dạng')),
+            if (showText)
+              Container(
                   width: double.infinity,
-                  child: FilledButton.icon(
-                      onPressed: create,
-                      icon: const Icon(Icons.add),
-                      label: Text(r.kind == EntryKind.income ? 'Tạo giao dịch thu' : 'Tạo giao dịch chi'))),
-            ])),
+                  padding: const EdgeInsets.all(8),
+                  color: AppColors.backgroundBeige,
+                  child: Text(r.rawText, style: const TextStyle(fontFamily: 'monospace', fontSize: 11))),
           ],
         ]));
   }

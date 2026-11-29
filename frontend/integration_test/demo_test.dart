@@ -220,10 +220,10 @@ void main() {
     await tapText(t, 'Hoặc dán nội dung hóa đơn');
     await t.enterText(find.byKey(const ValueKey('receipt-text')), ocr.text);
     await tapText(t, 'Phân tích văn bản');
-    await waitFor(t, find.text('Tạo giao dịch chi'), seconds: 30);
+    await waitFor(t, find.textContaining('Ghi '), seconds: 30);
     await shot(t, '16_quet_hoa_don');
-    await tapText(t, 'Tạo giao dịch chi');
-    await tapText(t, 'Lưu giao dịch');
+    await t.tap(find.textContaining('Ghi ').last);
+    await settle(t);
     if (find.text('Vẫn lưu').evaluate().isNotEmpty) await tapText(t, 'Vẫn lưu');
     await settle(t, 800);
     expect(p.entries.any((e) => e.amount == 46000), isTrue);

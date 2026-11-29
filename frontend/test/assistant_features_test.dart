@@ -130,6 +130,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ghi 2 khoản chi'));
       await tester.pumpAndSettle();
+      // ví mới tạo chưa có tiền nên app hỏi lại trước khi ghi
+      expect(find.text('Số tiền vượt số dư ví'), findsOneWidget);
+      await tester.tap(find.text('Vẫn lưu'));
+      await tester.pumpAndSettle();
       expect(saved, hasLength(2));
       final byCategory = {for (final e in p.entries) e.categoryId: e};
       expect(byCategory['food']!.amount, 96000);

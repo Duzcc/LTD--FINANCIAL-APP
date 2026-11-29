@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_assistant
+from app.nlp.text import fold
 from app.schemas.api import ReceiptLine, ReceiptResponse, ReceiptTextRequest
 from app.schemas.common import Category
 from app.services import receipt
@@ -24,10 +25,20 @@ def _suggest(text: str, categories: list[Category], income: bool) -> str | None:
     return preds[0].category_id if preds and preds[0].probability >= 0.35 else None
 
 
+def _by_type(name: str | None, categories: list[Category]) -> str | None:
+    # loại hóa đơn trùng tên danh mục của người dùng thì dùng luôn, chắc hơn đoán bằng mô hình
+    if not name:
+        return None
+    key = fold(name)
+    return next((c.id for c in categories if fold(c.name) == key), None) or next(
+        (c.id for c in categories if key in fold(c.name) or fold(c.name) in key), None
+    )
+
+
 def _to_response(r: receipt.ReceiptResult, categories: list[Category]) -> ReceiptResponse:
     income = r.kind == "income"
     matching = [c for c in categories if c.income == income]
-    category_id = _suggest(r.note or r.merchant or "", matching, income)
+    category_id = _by_type(r.receipt_type, matching) or _suggest(r.note or r.merchant or "", matching, income)
     items = [
         ReceiptLine(
             name=i.name,
@@ -40,7 +51,11 @@ def _to_response(r: receipt.ReceiptResult, categories: list[Category]) -> Receip
     ]
     return ReceiptResponse(
         merchant=r.merchant,
+        address=r.address,
         total=r.total,
+        vat=r.vat,
+        vat_rate=r.vat_rate,
+        receipt_type=r.receipt_type,
         date=r.date,
         note=r.note,
         source=r.source,
