@@ -31,16 +31,11 @@ class _AdjustBalanceSheetState extends State<AdjustBalanceSheet> {
     return n == null || !n.isFinite || n < 0 ? 'Nhập số dư hợp lệ, không âm' : null;
   }
 
-  void save(double diff, String? categoryId) {
+  void save() {
     if (!form.currentState!.validate()) return;
-    if (categoryId == null) {
-      message(
-          context, 'Chưa có danh mục ${diff > 0 ? 'thu' : 'chi'} để ghi khoản điều chỉnh. Hãy tạo một danh mục trước.');
-      return;
-    }
     final p = context.read<FinanceProvider>();
     attempt(context, () {
-      p.adjustBalance(widget.wallet.id, parseAmount(actual.text)!, categoryId: categoryId, excluded: excluded);
+      p.adjustBalance(widget.wallet.id, parseAmount(actual.text)!, excluded: excluded);
       Navigator.pop(context);
       message(context, 'Đã điều chỉnh số dư ví ${widget.wallet.name}.');
     });
@@ -53,13 +48,6 @@ class _AdjustBalanceSheetState extends State<AdjustBalanceSheet> {
     final current = p.balance(w.id);
     final diff = (parseAmount(actual.text) ?? current) - current;
     final income = diff > 0;
-    // Danh mục tự chọn như giao dịch ngân hàng ở backend (sepay.service.js): "khác" > Sinh hoạt > đầu tiên.
-    final options = p.categories.where((c) => c.income == income).toList();
-    final categoryId = (options.where((c) => c.id == 'other_income').firstOrNull ??
-            options.where((c) => !income && c.name.toLowerCase().contains('khác')).firstOrNull ??
-            options.where((c) => !income && c.id == 'life').firstOrNull ??
-            options.firstOrNull)
-        ?.id;
     return Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: SingleChildScrollView(
@@ -107,7 +95,7 @@ class _AdjustBalanceSheetState extends State<AdjustBalanceSheet> {
                   ],
                   const SizedBox(height: 12),
                   FilledButton(
-                      onPressed: diff.abs() < 0.5 ? null : () => save(diff, categoryId),
+                      onPressed: diff.abs() < 0.5 ? null : save,
                       child: const Padding(padding: EdgeInsets.all(14), child: Text('Lưu điều chỉnh'))),
                 ]))));
   }

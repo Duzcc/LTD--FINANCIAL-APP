@@ -185,14 +185,18 @@ void main() {
     final p = FinanceProvider();
     p.saveWallet(const MoneyWallet(id: 'cash', name: 'Tiền mặt', opening: 1000000));
     p.saveEntry(entry('e', EntryKind.expense, 200000));
-    final up = p.adjustBalance('cash', 900000, categoryId: 'other_income', date: DateTime(2026, 11, 5));
+    final up = p.adjustBalance('cash', 900000, date: DateTime(2026, 11, 5));
     expect((up.kind, up.amount, up.excluded, up.note), (EntryKind.income, 100000.0, true, 'Điều chỉnh số dư'));
+    expect((up.adjustment, up.categoryId), (true, null), reason: 'khoản điều chỉnh không có danh mục');
     expect(p.balance('cash'), 900000);
-    final down = p.adjustBalance('cash', 850000, categoryId: 'food', date: DateTime(2026, 11, 6));
+    final down = p.adjustBalance('cash', 850000, date: DateTime(2026, 11, 6));
     expect((down.kind, down.amount), (EntryKind.expense, 50000.0));
-    expect(() => p.adjustBalance('cash', 850000, categoryId: 'food'), throwsArgumentError, reason: 'đã khớp');
-    expect(() => p.adjustBalance('cash', 950000, categoryId: 'food'), throwsArgumentError,
-        reason: 'khoản thu cần danh mục thu');
+    expect(() => p.adjustBalance('cash', 850000), throwsArgumentError, reason: 'đã khớp');
+    expect(
+        () => p.saveEntry(MoneyEntry(
+            id: 'no-cat', kind: EntryKind.income, amount: 1000, walletId: 'cash', date: DateTime(2026, 11, 7))),
+        throwsArgumentError,
+        reason: 'thu chi thường vẫn bắt buộc danh mục');
     expect(p.total(DateTime(2026, 11), income: true), 0);
     expect(p.total(DateTime(2026, 11), income: false), 0);
     expect(p.balanceAt('cash', DateTime(2026, 10)), 1000000);

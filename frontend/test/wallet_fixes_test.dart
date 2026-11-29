@@ -44,7 +44,7 @@ void main() {
     expect(find.text('Số dư cuối mỗi tháng'), findsNothing);
   });
 
-  testWidgets('Điều chỉnh số dư không cho chọn danh mục, tự ghi vào danh mục khác', (t) async {
+  testWidgets('Điều chỉnh số dư không cho chọn danh mục, ghi thành khoản điều chỉnh', (t) async {
     await pump(t, Scaffold(body: AdjustBalanceSheet(wallet: p.wallet('w'))));
     await t.enterText(find.byKey(const ValueKey('adjust-actual')), '150000');
     await t.pumpAndSettle();
@@ -53,7 +53,15 @@ void main() {
     await t.tap(find.text('Lưu điều chỉnh'));
     await t.pumpAndSettle();
     expect(p.balance('w'), 150000);
-    expect(p.entries.single.categoryId, 'other_income');
+    expect((p.entries.single.adjustment, p.entries.single.categoryId), (true, null));
+
+    // Sửa lại khoản điều chỉnh: không hiện chọn danh mục, lưu xong vẫn là khoản điều chỉnh.
+    await t.pumpWidget(const SizedBox.shrink()); // màn điều chỉnh đã tự pop trang gốc khi lưu
+    await pump(t, AddTransactionScreen(entry: p.entries.single));
+    expect(find.textContaining('Danh mục'), findsNothing);
+    await t.tap(find.text('Lưu giao dịch'));
+    await t.pumpAndSettle();
+    expect((p.entries.single.adjustment, p.entries.single.categoryId), (true, null));
   });
 
   testWidgets('Chuyển tiền không có ô chọn đối tượng', (t) async {

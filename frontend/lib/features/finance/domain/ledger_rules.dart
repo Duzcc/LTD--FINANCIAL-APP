@@ -51,7 +51,7 @@ mixin LedgerRules on LedgerQueries {
     final source = findWallet(value.walletId);
     if (source == null) throw ArgumentError('Vui lòng chọn ví hợp lệ.');
     if (value.kind == EntryKind.transfer) _checkTransfer(value, source, checkBalance: checkBalance);
-    if (value.kind.isExpense || value.kind.isIncome) {
+    if ((value.kind.isExpense || value.kind.isIncome) && !value.adjustment) {
       final c = category(value.categoryId);
       if (c == null || c.income != value.kind.isIncome) {
         throw ArgumentError('Chọn danh mục phù hợp với giao dịch.');

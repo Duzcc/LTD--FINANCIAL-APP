@@ -51,6 +51,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   late DateTime date = widget.entry?.date ?? widget.initialDate ?? DateTime.now();
   late String? photo = widget.entry?.photo ?? widget.initialPhoto;
   late final String entryId = widget.entry?.id ?? context.read<FinanceProvider>().newId();
+  // Khoản điều chỉnh số dư không có danh mục; sửa lại vẫn giữ nguyên như vậy.
+  late final bool adjustment = widget.entry?.adjustment ?? false;
   late bool categoryTouched = widget.entry != null || widget.initialCategoryId != null;
   String? suggestedCategory;
   late DateTime? dueDate = widget.entry?.dueDate;
@@ -63,7 +65,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     super.initState();
     final p = context.read<FinanceProvider>();
     if (p.findWallet(walletId) == null) walletId = p.wallets.firstOrNull?.id;
-    categoryId ??= p.categories.where((c) => c.income == kind.isIncome).firstOrNull?.id;
+    if (!adjustment) categoryId ??= p.categories.where((c) => c.income == kind.isIncome).firstOrNull?.id;
     initialSignature = signature;
   }
 
@@ -172,14 +174,15 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           amount: value,
           walletId: walletId!,
           destinationId: kind == EntryKind.transfer ? destinationId : null,
-          categoryId: kind.isExpense || kind.isIncome ? categoryId : null,
+          categoryId: (kind.isExpense || kind.isIncome) && !adjustment ? categoryId : null,
           personId: kind == EntryKind.transfer ? null : personId,
           date: date,
           dueDate: kind.isDebt ? dueDate : null,
           note: note.text.trim(),
           excluded: widget.entry?.excluded ?? false,
           photo: photo,
-          recurringId: widget.entry?.recurringId));
+          recurringId: widget.entry?.recurringId,
+          adjustment: adjustment && (kind.isExpense || kind.isIncome)));
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content:
               Text(widget.entry == null ? 'Đã lưu giao dịch ${kind.label.toLowerCase()}.' : 'Đã cập nhật giao dịch.')));
@@ -308,7 +311,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                           onPressed: () =>
                               setState(() => amount.text = formatAmountInput((parseAmount(amount.text) ?? 0) + n)))
                   ]),
-                  if (kind.isExpense || kind.isIncome) ...[
+                  if ((kind.isExpense || kind.isIncome) && !adjustment) ...[
                     SectionTitle(
                         'Danh mục${p.category(categoryId) == null ? '' : ' • ${p.category(categoryId)!.name}'}',
                         action: 'Xem tất cả', onTap: () async {

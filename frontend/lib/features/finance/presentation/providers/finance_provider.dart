@@ -381,8 +381,7 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
   }
 
   // ghi phần chênh lệch thành khoản thu/chi, nhờ vậy lịch sử số dư vẫn khớp với giao dịch
-  MoneyEntry adjustBalance(String walletId, double actual,
-      {required String categoryId, bool excluded = true, DateTime? date}) {
+  MoneyEntry adjustBalance(String walletId, double actual, {bool excluded = true, DateTime? date}) {
     if (!actual.isFinite) throw ArgumentError('Nhập số dư hợp lệ.');
     final diff = actual - balance(walletId);
     if (diff.abs() < 0.5) throw ArgumentError('Số dư đã khớp, không cần điều chỉnh.');
@@ -391,7 +390,7 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
         kind: diff > 0 ? EntryKind.income : EntryKind.expense,
         amount: diff.abs(),
         walletId: walletId,
-        categoryId: categoryId,
+        adjustment: true,
         note: 'Điều chỉnh số dư',
         date: date ?? DateTime.now(),
         excluded: excluded);
