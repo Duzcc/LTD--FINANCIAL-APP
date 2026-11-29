@@ -50,6 +50,7 @@ TOOL_SPECS: list[dict[str, Any]] = [
                 "start": {"type": "string", "description": "YYYY-MM-DD khi period=custom"},
                 "end": {"type": "string", "description": "YYYY-MM-DD (bao gồm) khi period=custom"},
                 "income": {"type": "boolean", "description": "true để xem thu nhập"},
+                "category": {"type": "string", "description": "Tên danh mục cụ thể người dùng hỏi (tùy chọn)"},
             },
             "required": ["period"],
         },
@@ -221,7 +222,12 @@ class FinanceToolkit:
         }
 
     def get_category_spending(
-        self, period: str = "this_month", start: str | None = None, end: str | None = None, income: bool = False
+        self,
+        period: str = "this_month",
+        start: str | None = None,
+        end: str | None = None,
+        income: bool = False,
+        category: str | None = None,
     ) -> dict:
         s, e = self._range(period, start, end)
         kinds = INCOME_KINDS if income else EXPENSE_KINDS
@@ -232,7 +238,7 @@ class FinanceToolkit:
                 totals[key] = totals.get(key, 0.0) + t.amount
         total = sum(totals.values())
         rows = sorted(totals.items(), key=lambda x: -x[1])
-        return {
+        out: dict[str, Any] = {
             "from": s.date().isoformat(),
             "to": (e - timedelta(days=1)).date().isoformat(),
             "total": round(total),
@@ -240,6 +246,13 @@ class FinanceToolkit:
                 {"name": k, "amount": round(v), "share": round(v / total, 3) if total else 0} for k, v in rows
             ],
         }
+        if category and category.strip():
+            q = fold(category).strip()
+            matched = [(k, v) for k, v in rows if q in fold(k) or fold(k) in q]
+            out["requested_category"] = category.strip()
+            out["requested_amount"] = round(sum(v for _, v in matched))
+            out["requested_found"] = bool(matched)
+        return out
 
     def forecast_month(self) -> dict:
         f = forecaster.forecast_month(self.s.transactions, self.now)

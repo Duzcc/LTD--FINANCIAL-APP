@@ -121,7 +121,7 @@ class OpenAICompatProvider:
         self.http = client
         self.model = settings.llm_model
         base = (settings.llm_base_url or self.default_url).rstrip("/")
-        self.url = base + "/chat/completions" if base.endswith("/v1") else base + "/v1/chat/completions"
+        self.url = base + "/chat/completions" if base.endswith(("/v1", "/openai")) else base + "/v1/chat/completions"
 
     async def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         headers = {"content-type": "application/json"}
