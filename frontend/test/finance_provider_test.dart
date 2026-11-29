@@ -242,12 +242,14 @@ void main() {
     p.saveBudget(MoneyBudget(id: 'food', categoryId: 'food', month: month, amount: 300));
     p.saveBudget(MoneyBudget(id: 'house', categoryId: 'house', month: month, amount: 200));
     expect(
-        () => p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: month, amount: 499)), throwsArgumentError);
-    p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: month, amount: 500));
-    expect(() => p.saveBudget(MoneyBudget(id: 'house', categoryId: 'house', month: month, amount: 201)),
+        () => p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: month, amount: 499)),
         throwsArgumentError);
+    p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: month, amount: 500));
     expect(
-        () => p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: month, amount: 499)), throwsArgumentError);
+        () => p.saveBudget(MoneyBudget(id: 'house', categoryId: 'house', month: month, amount: 201)),
+        throwsArgumentError);
+    expect(() => p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: month, amount: 499)),
+        throwsArgumentError);
     p.deleteBudget('all');
     p.saveBudget(MoneyBudget(id: 'house', categoryId: 'house', month: month, amount: 201));
     p.dispose();
