@@ -14,7 +14,6 @@ import 'package:finance_app/features/statistics/domain/period_report.dart';
 import 'package:finance_app/features/ledger/presentation/screens/ledger_screen.dart';
 import 'package:finance_app/features/transactions/presentation/screens/add_transaction_screen.dart';
 import 'package:finance_app/features/ai/presentation/widgets/quick_entry_sheet.dart';
-import 'package:finance_app/features/banking/presentation/screens/receive_qr_screen.dart';
 
 // Màn hình tổng quan
 class HomeScreen extends StatelessWidget {

@@ -312,13 +312,10 @@ function validateBudget(state, input, id) {
     const bounds = budgetBounds(v);
     return start <= bounds.end && bounds.start <= end;
   });
-  if (overlap) throw conflict('Ngân sách cho danh mục và ví trong khoảng thời gian này đã tồn tại.', 'DUPLICATE_BUDGET');
+  if (overlap)
+    throw conflict('Ngân sách cho danh mục và ví trong khoảng thời gian này đã tồn tại.', 'DUPLICATE_BUDGET');
   const samePeriod = (v) => {
-    if (
-      v.id === id ||
-      v.income !== b.income ||
-      v.currency !== b.currency
-    ) {
+    if (v.id === id || v.income !== b.income || v.currency !== b.currency) {
       return false;
     }
     const bounds = budgetBounds(v);

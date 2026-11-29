@@ -45,11 +45,7 @@ function financialContext(state, user, now = new Date()) {
     budgets: state.budgets
       .filter((b) => L.budgetCoversDate(b, now))
       .map((b) => ({
-        category: b.categoryId
-          ? L.byId(state.categories, b.categoryId)?.name
-          : b.income
-            ? 'Mục tiêu thu'
-            : 'Tổng chi',
+        category: b.categoryId ? L.byId(state.categories, b.categoryId)?.name : b.income ? 'Mục tiêu thu' : 'Tổng chi',
         startDate: dateKey(L.budgetBounds(b).start),
         endDate: dateKey(L.budgetBounds(b).end),
         limit: round(b.amount),

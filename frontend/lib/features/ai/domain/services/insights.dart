@@ -96,7 +96,6 @@ class FinanceInsights {
       }
     }
 
-    final ratio = now.day / _daysInMonth;
     for (final c in p.categories.where((c) => !c.income)) {
       final current = p.total(now, income: false, categoryId: c.id);
       if (current <= 0) continue;

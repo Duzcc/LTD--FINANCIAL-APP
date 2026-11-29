@@ -354,13 +354,19 @@ class _BudgetTile extends StatelessWidget {
                 Expanded(
                     child: Text('${income ? 'Đã thu' : 'Đã chi'} ${money(used, b.currency)}',
                         style: const TextStyle(fontSize: 12))),
-                Text(
-                    income
-                        ? (used >= b.amount ? 'Đã đạt mục tiêu' : 'Còn thiếu ${money(b.amount - used, b.currency)}')
-                        : (used > b.amount
-                            ? 'Vượt ${money(used - b.amount, b.currency)}'
-                            : 'Còn lại ${money(b.amount - used, b.currency)}'),
-                    style: TextStyle(fontSize: 12, color: color)),
+                // số lớn hoặc chữ to thì thu nhỏ cho vừa
+                Flexible(
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                            income
+                                ? (used >= b.amount
+                                    ? 'Đã đạt mục tiêu'
+                                    : 'Còn thiếu ${money(b.amount - used, b.currency)}')
+                                : (used > b.amount
+                                    ? 'Vượt ${money(used - b.amount, b.currency)}'
+                                    : 'Còn lại ${money(b.amount - used, b.currency)}'),
+                            style: TextStyle(fontSize: 12, color: color)))),
               ]),
             ]))));
   }
@@ -433,7 +439,7 @@ class _BudgetEditorState extends State<BudgetEditor> {
             autovalidateMode: AutovalidateMode.onUserInteraction,
             key: form,
             child: ListView(padding: const EdgeInsets.all(16), children: [
-              SectionTitle('Khoảng thời gian'),
+              const SectionTitle('Khoảng thời gian'),
               if (range == null) ...[
                 MonthPicker(value: month, onChanged: (v) => setState(() => month = v)),
                 Text('${dayLabel(periodStart)} – ${dayLabel(periodEnd)}',
