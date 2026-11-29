@@ -15,7 +15,8 @@ enum StatPeriod { week, month, year, range }
 
 // Báo cáo thu chi
 class StatisticsScreen extends StatefulWidget {
-  const StatisticsScreen({super.key, this.weekly = false, this.showIncome = false});
+  const StatisticsScreen(
+      {super.key, this.weekly = false, this.showIncome = false});
 
   final bool weekly;
   final bool showIncome;
@@ -33,8 +34,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   (DateTime, DateTime) get bounds {
     switch (period) {
       case StatPeriod.week:
-        final monday =
-            DateTime(anchor.year, anchor.month, anchor.day - anchor.weekday + 1);
+        final monday = DateTime(
+            anchor.year, anchor.month, anchor.day - anchor.weekday + 1);
         return (monday, DateTime(monday.year, monday.month, monday.day + 7));
       case StatPeriod.month:
         return (
@@ -45,7 +46,10 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         return (DateTime(anchor.year), DateTime(anchor.year + 1));
       case StatPeriod.range:
         final end = range!.end;
-        return (dateOnly(range!.start), DateTime(end.year, end.month, end.day + 1));
+        return (
+          dateOnly(range!.start),
+          DateTime(end.year, end.month, end.day + 1)
+        );
     }
   }
 
@@ -60,7 +64,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   void shift(int step) {
     setState(() {
       anchor = switch (period) {
-        StatPeriod.week => DateTime(anchor.year, anchor.month, anchor.day + 7 * step),
+        StatPeriod.week =>
+          DateTime(anchor.year, anchor.month, anchor.day + 7 * step),
         StatPeriod.month => DateTime(anchor.year, anchor.month + step),
         StatPeriod.year => DateTime(anchor.year + step),
         StatPeriod.range => anchor,
@@ -152,7 +157,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               Expanded(
                 child: TextButton(
                   onPressed: pickRange,
-                  child: Text(periodLabel(from, last), textAlign: TextAlign.center),
+                  child: Text(periodLabel(from, last),
+                      textAlign: TextAlign.center),
                 ),
               ),
               IconButton(
@@ -169,10 +175,14 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 Row(
                   children: [
                     Expanded(
-                        child: _Stat('Thu nhập', money(report.totals.income, currency),
+                        child: _Stat(
+                            'Thu nhập',
+                            money(report.totals.income, currency),
                             AppColors.primaryGreen)),
                     Expanded(
-                        child: _Stat('Chi tiêu', money(report.totals.expense, currency),
+                        child: _Stat(
+                            'Chi tiêu',
+                            money(report.totals.expense, currency),
                             AppColors.accentRed)),
                   ],
                 ),
@@ -180,8 +190,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 Row(
                   children: [
                     Expanded(
-                        child:
-                            Text(difference >= 0 ? 'Tiết kiệm được' : 'Chi vượt thu')),
+                        child: Text(difference >= 0
+                            ? 'Tiết kiệm được'
+                            : 'Chi vượt thu')),
                     Flexible(
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
@@ -215,14 +226,17 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 SizedBox(
                   height: 200,
                   child: report.totals.income == 0 && report.totals.expense == 0
-                      ? const Center(child: Text('Chưa có dữ liệu trong kỳ này'))
+                      ? const Center(
+                          child: Text('Chưa có dữ liệu trong kỳ này'))
                       : IncomeExpenseChart(
                           labels: report.labels,
                           incomes: [
-                            for (final bucket in report.series.values) bucket.income
+                            for (final bucket in report.series.values)
+                              bucket.income
                           ],
                           expenses: [
-                            for (final bucket in report.series.values) bucket.expense
+                            for (final bucket in report.series.values)
+                              bucket.expense
                           ],
                         ),
                 ),
@@ -243,7 +257,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
               ButtonSegment(value: true, label: Text('Thu nhập')),
             ],
             selected: {income},
-            onSelectionChanged: (selection) => setState(() => income = selection.first),
+            onSelectionChanged: (selection) =>
+                setState(() => income = selection.first),
           ),
           const SizedBox(height: 12),
           Panel(
@@ -268,8 +283,9 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                             pieTouchData: PieTouchData(
                               touchCallback: (event, response) {
                                 if (event is! FlTapUpEvent) return;
-                                final index =
-                                    response?.touchedSection?.touchedSectionIndex ?? -1;
+                                final index = response
+                                        ?.touchedSection?.touchedSectionIndex ??
+                                    -1;
                                 if (index >= 0 && index < categories.length) {
                                   openCategory(categories[index].key);
                                 }
@@ -296,8 +312,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(money(total, currency),
-                                      style:
-                                          const TextStyle(fontWeight: FontWeight.bold)),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold)),
                                 ),
                               ],
                             ),
@@ -310,13 +326,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: RoundIcon(
-                      finance.category(group.key)?.icon ?? Icons.category_outlined,
+                      finance.category(group.key)?.icon ??
+                          Icons.category_outlined,
                       color: _colors[i % _colors.length],
                     ),
-                    title: Text(finance.category(group.key)?.name ?? 'Chưa phân loại'),
+                    title: Text(
+                        finance.category(group.key)?.name ?? 'Chưa phân loại'),
                     subtitle: Text(money(group.value, currency)),
-                    trailing:
-                        Text('${(100 * group.value / total).toStringAsFixed(1)}%'),
+                    trailing: Text(
+                        '${(100 * group.value / total).toStringAsFixed(1)}%'),
                     onTap: () => openCategory(group.key),
                   ),
               ],
@@ -408,8 +426,8 @@ class _Stat extends StatelessWidget {
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(value,
-              style:
-                  TextStyle(fontWeight: FontWeight.w700, fontSize: 18, color: color)),
+              style: TextStyle(
+                  fontWeight: FontWeight.w700, fontSize: 18, color: color)),
         ),
       ],
     );

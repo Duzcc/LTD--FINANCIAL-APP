@@ -50,11 +50,13 @@ class PeriodReport {
 
     for (final entry in entries) {
       if (entry.date.isBefore(from) || !entry.date.isBefore(until)) continue;
-      if (entry.excluded || (!entry.kind.isIncome && !entry.kind.isExpense)) continue;
+      if (entry.excluded || (!entry.kind.isIncome && !entry.kind.isExpense))
+        continue;
 
       totals.add(entry);
       series[bucket(entry.date)]!.add(entry);
-      final amounts = entry.kind.isIncome ? incomeByCategory : expenseByCategory;
+      final amounts =
+          entry.kind.isIncome ? incomeByCategory : expenseByCategory;
       final id = entry.categoryId;
       amounts[id] = (amounts[id] ?? 0) + entry.amount;
     }
