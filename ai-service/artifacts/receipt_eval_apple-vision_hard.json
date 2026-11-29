@@ -1,0 +1,16 @@
+{
+  "engine": "apple-vision",
+  "images": "hard",
+  "receipts": 40,
+  "total_accuracy": 0.975,
+  "date_accuracy": 0.95,
+  "merchant_accuracy": 0.95,
+  "time_accuracy": 0.875,
+  "address_accuracy": 0.85,
+  "vat_accuracy": 0.905,
+  "type_accuracy": 0.95,
+  "avg_seconds": 0.8,
+  "confidence_when_correct": 0.98,
+  "confidence_when_wrong": 0.75,
+  "wrong_but_confident": 0
+}

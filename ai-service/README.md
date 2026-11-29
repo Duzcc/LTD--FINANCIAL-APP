@@ -109,7 +109,7 @@ Bộ 40 ảnh mới (một nửa có VAT, ba phần mười in giờ ở dòng r
 | Ảnh | Tổng tiền | Ngày | Giờ | Địa chỉ | VAT | Loại hóa đơn | Sai mà vẫn tin cậy ≥ 0,8 |
 |---|---|---|---|---|---|---|---|
 | thường | 100% | 100% | 100% | 100% | 100% | 97,5% | 0 |
-| kém | 97,5% | 97,5% | 87,5% | 77,5% | 90,5% | 95% | 0 |
+| kém | 97,5% | 95% | 87,5% | 85% | 90,5% | 95% | 0 |
 
 Tổng tiền được bỏ phiếu từ nhiều chỗ trên hóa đơn (dòng tổng, tiền khách đưa − tiền thừa, tổng tiền hàng − giảm giá,
 cộng các dòng hàng). Chỉ một chỗ cho ra số đó, hoặc chưa thấy số thực trả, thì độ tin cậy dưới 0,8 để app hỏi lại người dùng.

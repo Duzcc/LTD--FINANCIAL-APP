@@ -57,10 +57,34 @@ double estimateSkew(List<OcrLine> boxes) {
   return angles[angles.length ~/ 2];
 }
 
+// Độ nghiêng đo từ tên món bên trái và số tiền bên phải cùng dòng; Vision hay trả góc 0 cho từng ô chữ ngắn
+// dù cả tờ hóa đơn chụp nghiêng, nên góc từng ô không đủ tin.
+double? pairSkew(List<OcrLine> boxes) {
+  final slopes = <double>[];
+  for (final a in boxes) {
+    final ax = a.x + a.w / 2, ay = a.y + a.h / 2;
+    (double, double)? best;
+    for (final b in boxes) {
+      final dx = b.x + b.w / 2 - ax, dy = b.y + b.h / 2 - ay;
+      final h = math.min(a.h, b.h);
+      if (dx > 6 * h && dy.abs() < 1.2 * h && (best == null || dy.abs() < best.$2.abs())) best = (dx, dy);
+    }
+    if (best != null) slopes.add(best.$2 / best.$1);
+  }
+  if (slopes.length < 3) return null;
+  slopes.sort();
+  final n = slopes.length;
+  return math.atan(n.isOdd ? slopes[n ~/ 2] : (slopes[n ~/ 2 - 1] + slopes[n ~/ 2]) / 2);
+}
+
 List<String> groupRows(List<OcrLine> lines, {double? skew}) {
   final boxes = lines.where((b) => b.text.trim().isNotEmpty && b.h > 0).toList();
   if (boxes.isEmpty) return const [];
-  skew ??= estimateSkew(boxes);
+  if (skew == null) {
+    skew = estimateSkew(boxes);
+    // góc từng ô gần 0 chưa chắc ảnh thẳng; nghiêng rõ thì góc từng ô đã đúng, đo theo cặp dễ ghép nhầm dòng
+    if (skew.abs() < 0.5 * math.pi / 180) skew = pairSkew(boxes) ?? skew;
+  }
   final c = math.cos(-skew), s = math.sin(-skew);
   final items = [
     for (final b in boxes)
