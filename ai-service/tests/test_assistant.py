@@ -301,3 +301,62 @@ def test_chi_vuot_xa_thang_truoc_noi_gap_may_lan():
     data.transactions = [t for t in data.transactions if t.date.month == NOW.month or t.date.date() == last.date()]
     text, _ = rules.answer("tháng này chi bao nhiêu", FinanceToolkit(data))
     assert "lần cả tháng trước" in text and "%" not in text
+
+
+def test_xu_huong_co_bang_so_sanh_danh_gia_du_doan():
+    kit = FinanceToolkit(snap())
+    t = kit.spending_trend()
+    assert t["compare"] and t["assess"] and t["predict"]
+    last = kit.get_category_spending("last_month")
+    assert t["months"][-2]["expense"] == last["total"]
+    report = next(a["data"] for a in kit.actions if a["type"] == "show_report")
+    assert report["labels"] == ["T8", "T9", "T10"]
+    assert len(report["income"]) == len(report["expense"]) == 3
+    total = next(r for r in report["rows"] if r[0] == "Tổng chi")
+    assert total[1:4] == report["expense"]
+    text, used = rules.answer("phân tích xu hướng chi tiêu", FinanceToolkit(snap()))
+    assert used == ["spending_trend"] and "So sánh:" in text and "Dự đoán:" in text
+
+
+def test_xu_huong_khi_chua_co_du_lieu():
+    data = snap()
+    data.transactions = []
+    kit = FinanceToolkit(data)
+    assert "note" in kit.spending_trend() and kit.actions == []
+
+
+def test_muc_ton_nhieu_nhat_tra_loi_gon_kem_cac_khoan_chinh():
+    kit = FinanceToolkit(snap())
+    top = kit.get_category_spending("this_month")["categories"][0]
+    text, _ = rules.answer("mục nào tốn nhiều tiền nhất?", kit)
+    assert text.startswith(f"Tháng này bạn chi nhiều nhất cho {top['name']}")
+    assert all(x["note"] in text for x in top["top_items"])
+
+
+@pytest.mark.parametrize(
+    "question", ["Thời tiết hôm nay thế nào?", "viết code python giúp mình", "bạn có người yêu chưa"]
+)
+def test_ngoai_pham_vi(question):
+    assert rules.detect_intent(question) == "off_topic"
+
+
+def test_co_noi_toi_tien_thi_khong_coi_la_ngoai_pham_vi():
+    assert rules.detect_intent("tiền xem bóng đá tháng này bao nhiêu") != "off_topic"
+    assert rules.detect_intent("kể chuyện cười đi") == "off_topic"
+
+
+@pytest.mark.anyio
+async def test_ngoai_pham_vi_khong_goi_llm(monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("không được gọi LLM")
+
+    s = get_settings()
+    for k, v in {"llm_provider": "ollama", "llm_model": "", "llm_base_url": ""}.items():
+        monkeypatch.setattr(s, k, v)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        r = await Assistant(http).chat(snap(), [{"role": "user", "content": "làm một bài thơ về mùa thu"}])
+    assert r.reply == rules.OFF_TOPIC and r.tools_used == []
+
+
+def test_chu_den_sau_so_khong_phai_don_vi_tien():
+    assert money_in("T10/2026 đến hôm nay đã chi 6.702.000đ") == [6702000.0]

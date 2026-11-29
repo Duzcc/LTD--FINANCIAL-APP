@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import 'package:finance_app/core/widgets/brand_logo.dart';
+import 'package:finance_app/core/widgets/charts.dart';
 import 'package:finance_app/core/services/notification_service.dart';
 import 'package:finance_app/core/widgets/finance_ui.dart';
 import 'package:finance_app/core/widgets/photo_picker.dart';
@@ -262,6 +263,54 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ]));
   }
 
+  // Bảng và biểu đồ vẽ từ số máy chủ tính sẵn, không lấy từ chữ AI viết
+  Widget _report(FinanceProvider p, AssistantAction a) {
+    final d = a.data;
+    List<T> list<T>(String k, T Function(Object?) f) => [for (final v in (d[k] as List? ?? const [])) f(v)];
+    final labels = list('labels', (v) => '$v');
+    final columns = list('columns', (v) => '$v');
+    const small = TextStyle(fontSize: 11, color: AppColors.textSecondary);
+    return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${d['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          const SizedBox(height: 8),
+          SizedBox(
+              height: 150,
+              child: IncomeExpenseChart(
+                  labels: labels,
+                  incomes: list('income', (v) => (v as num).toDouble()),
+                  expenses: list('expense', (v) => (v as num).toDouble()))),
+          const Row(children: [
+            Icon(Icons.square, size: 10, color: AppColors.primaryGreen),
+            Text(' Thu  ', style: small),
+            Icon(Icons.square, size: 10, color: AppColors.accentRed),
+            Text(' Chi', style: small),
+          ]),
+          SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                  headingRowHeight: 32,
+                  dataRowMinHeight: 28,
+                  dataRowMaxHeight: 34,
+                  horizontalMargin: 0,
+                  columnSpacing: 14,
+                  headingTextStyle:
+                      const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                  dataTextStyle: const TextStyle(fontSize: 12, color: AppColors.textPrimary),
+                  columns: [
+                    for (var i = 0; i < columns.length; i++) DataColumn(label: Text(columns[i]), numeric: i > 0)
+                  ],
+                  rows: [
+                    for (final r in list('rows', (v) => v as List))
+                      DataRow(cells: [
+                        for (final v in r) DataCell(Text(v is num ? money(v, p.currency) : '$v')),
+                      ]),
+                  ])),
+          if (d['note'] != null) Text('${d['note']}', style: small),
+        ]));
+  }
+
   Widget _withAvatar(ChatMessage m, Widget bubble) => m.fromUser
       ? bubble
       : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -270,7 +319,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ]);
 
   Widget _bubble(FinanceProvider p, ChatMessage m) {
-    final wide = m.receipt != null || m.actions.any((a) => a.type == 'show_transactions');
+    final wide = m.receipt != null || m.actions.any((a) => a.type == 'show_transactions' || a.type == 'show_report');
     return Align(
         alignment: m.fromUser ? Alignment.centerRight : Alignment.centerLeft,
         child: Container(
@@ -304,7 +353,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
                           Text(m.text,
                               style: TextStyle(height: 1.45, color: m.fromUser ? Colors.white : AppColors.textPrimary)),
                           for (final a in m.actions)
-                            if (a.type == 'show_transactions') _transactions(p, a) else _actionCard(p, a),
+                            if (a.type == 'show_transactions')
+                              _transactions(p, a)
+                            else if (a.type == 'show_report')
+                              _report(p, a)
+                            else
+                              _actionCard(p, a),
                         ]))),
               if (m.receipt != null) ...[
                 const SizedBox(height: 8),

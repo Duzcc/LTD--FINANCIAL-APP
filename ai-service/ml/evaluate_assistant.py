@@ -2,6 +2,7 @@
 
 python -m ml.evaluate_assistant            # trợ lý luật
 python -m ml.evaluate_assistant --llm      # mô hình đang cấu hình (LLM_PROVIDER=ollama ...)
+python -m ml.evaluate_assistant --llm --delay 15   # Gemini gói miễn phí
 """
 
 from __future__ import annotations
@@ -44,12 +45,14 @@ def eval_rules() -> dict:
     }
 
 
-async def eval_llm() -> dict:
+async def eval_llm(delay: float = 0) -> dict:
     snap = snapshot()
     rows = []
     async with httpx.AsyncClient() as http:
         a = Assistant(http)
         for q, want in QUESTIONS:
+            # gói miễn phí của Gemini giới hạn số lượt gọi mỗi phút
+            await asyncio.sleep(delay)
             t0 = time.perf_counter()
             r = await a.chat(snap, [{"role": "user", "content": q}])
             rows.append(
@@ -63,7 +66,7 @@ async def eval_llm() -> dict:
                 }
             )
     by_llm = [r for r in rows if r["provider"] != "rules"]
-    hit = sum(r["want_tool"] in r["tools"] for r in rows)
+    hit = sum((r["want_tool"] in r["tools"]) if r["want_tool"] else not r["tools"] for r in rows)
     fallbacks = Counter(r["fallback"] for r in rows if r["fallback"])
     secs = sorted(r["seconds"] for r in rows)
     return {
@@ -81,14 +84,15 @@ async def eval_llm() -> dict:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--llm", action="store_true")
+    ap.add_argument("--delay", type=float, default=0, help="nghỉ giữa các câu (giây)")
     args = ap.parse_args(argv)
     get_settings()
-    result = asyncio.run(eval_llm()) if args.llm else eval_rules()
+    result = asyncio.run(eval_llm(args.delay)) if args.llm else eval_rules()
     print(json.dumps({k: v for k, v in result.items() if k not in ("rows", "wrong")}, ensure_ascii=False, indent=2))
     for row in result.get("wrong", []):
         print("SAI:", row)
     for row in result.get("rows", []):
-        if row["want_tool"] not in row["tools"]:
+        if (row["want_tool"] not in row["tools"]) if row["want_tool"] else row["tools"]:
             print("SAI:", row["question"], "| cần", row["want_tool"], "| đã gọi", row["tools"], row["fallback"] or "")
 
 

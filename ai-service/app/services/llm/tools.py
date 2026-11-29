@@ -56,6 +56,17 @@ TOOL_SPECS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "spending_trend",
+        "description": "So sánh thu chi các tháng gần nhất theo từng danh mục, kèm nhận xét so sánh, đánh giá và dự "
+        "đoán đã tính sẵn. Bảng và biểu đồ được hiển thị cho người dùng dưới câu trả lời.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "months": {"type": "integer", "description": "Số tháng tính cả tháng này, 3..12, mặc định 3"}
+            },
+        },
+    },
+    {
         "name": "forecast_month",
         "description": "Dự báo tổng chi cuối tháng này (kèm khoảng tin cậy) và tháng sau.",
         "input_schema": {"type": "object", "properties": {}},
@@ -232,10 +243,14 @@ class FinanceToolkit:
         s, e = self._range(period, start, end)
         kinds = INCOME_KINDS if income else EXPENSE_KINDS
         totals: dict[str, float] = {}
+        items: dict[str, dict[str, float]] = {}
         for t in self.s.transactions:
             if not t.excluded and t.kind in kinds and s <= self._local(t.date) < e:
                 key = self.names.get(t.categoryId or "", "Khác")
                 totals[key] = totals.get(key, 0.0) + t.amount
+                note = " ".join(t.note.lower().split())[:40]
+                if note:
+                    items.setdefault(key, {})[note] = items.get(key, {}).get(note, 0.0) + t.amount
         total = sum(totals.values())
         rows = sorted(totals.items(), key=lambda x: -x[1])
         out: dict[str, Any] = {
@@ -243,7 +258,17 @@ class FinanceToolkit:
             "to": (e - timedelta(days=1)).date().isoformat(),
             "total": round(total),
             "categories": [
-                {"name": k, "amount": round(v), "share": round(v / total, 3) if total else 0} for k, v in rows
+                {
+                    "name": k,
+                    "amount": round(v),
+                    "share": round(v / total, 3) if total else 0,
+                    # để trả lời "chi cho những gì" mà không phải tìm thêm
+                    "top_items": [
+                        {"note": n, "amount": round(a)}
+                        for n, a in sorted(items.get(k, {}).items(), key=lambda x: -x[1])[:3]
+                    ],
+                }
+                for k, v in rows
             ],
         }
         if category and category.strip():
@@ -253,6 +278,130 @@ class FinanceToolkit:
             out["requested_amount"] = round(sum(v for _, v in matched))
             out["requested_found"] = bool(matched)
         return out
+
+    def spending_trend(self, months: int = 3) -> dict:
+        n = max(3, min(int(months), 12))
+        today = self.now.replace(hour=0, minute=0, second=0, microsecond=0)
+        starts = [today.replace(day=1)]
+        while len(starts) < n:
+            starts.insert(0, (starts[0] - timedelta(days=1)).replace(day=1))
+        ends = starts[1:] + [today + timedelta(days=1)]
+        rows = []
+        for s, e in zip(starts, ends, strict=True):
+            c = self.get_category_spending("custom", s.date().isoformat(), (e - timedelta(days=1)).date().isoformat())
+            rows.append(
+                {
+                    "month": f"T{s.month}/{s.year}",
+                    "income": round(self._sum(s, e, INCOME_KINDS)),
+                    "expense": c["total"],
+                    "categories": {x["name"]: x["amount"] for x in c["categories"]},
+                }
+            )
+        if not any(r["expense"] or r["income"] for r in rows):
+            return {"note": f"Chưa có giao dịch nào trong {n} tháng gần đây để so sánh."}
+
+        full = rows[:-1]
+        prev, last, cur = full[-2], full[-1], rows[-1]
+        f = self.forecast_month()
+        projected = _thousand(f["projected_month_total"])
+        average = _thousand(sum(r["expense"] for r in full) / len(full))
+
+        def pct(a: float, b: float) -> int | None:
+            return round((a - b) / b * 100) if b else None
+
+        def change(a: float, b: float) -> str:
+            p = pct(a, b)
+            return "mới" if p is None and a else "—" if p is None else f"{p:+d}%"
+
+        names = set(prev["categories"]) | set(last["categories"])
+        moves = sorted(
+            ((k, prev["categories"].get(k, 0), last["categories"].get(k, 0)) for k in names), key=lambda x: x[2] - x[1]
+        )
+        compare = [
+            f"{last['month']} chi {_vnd_text(last['expense'])}, "
+            + (
+                f"{'tăng' if last['expense'] >= prev['expense'] else 'giảm'} "
+                f"{abs(pct(last['expense'], prev['expense']))}% so với {prev['month']} ({_vnd_text(prev['expense'])})."
+                if prev["expense"]
+                else f"{prev['month']} chưa có khoản chi nào."
+            ),
+            f"{cur['month']} đến hôm nay đã chi {_vnd_text(cur['expense'])}.",
+        ]
+        if moves and moves[-1][2] > moves[-1][1]:
+            k, a, b = moves[-1]
+            compare.append(f"{k} tăng nhiều nhất: {_vnd_text(a)} → {_vnd_text(b)}.")
+        if moves and moves[0][2] < moves[0][1]:
+            k, a, b = moves[0]
+            compare.append(f"{k} giảm nhiều nhất: {_vnd_text(a)} → {_vnd_text(b)}.")
+
+        assess = []
+        p = pct(last["expense"], prev["expense"])
+        if p is not None:
+            assess.append(
+                "Chi tiêu ổn định (lệch dưới 10%)."
+                if abs(p) < 10
+                else f"Chi tiêu đang {'tăng' if p > 0 else 'giảm'} rõ ({p:+d}%)."
+            )
+        if last["income"]:
+            rate = (last["income"] - last["expense"]) / last["income"]
+            assess.append(
+                f"{last['month']} chi vượt thu {_vnd_text(last['expense'] - last['income'])}, cần cắt giảm."
+                if rate < 0
+                else f"{last['month']} để dành được {round(rate * 100)}% thu nhập"
+                + (", tốt." if rate >= 0.2 else ", nên cố đạt 20%.")
+            )
+        spikes = [(k, a, b) for k, a, b in moves if a and b > a * 1.3 and b - a >= 100_000]
+        if spikes:
+            assess.append("Cần xem lại: " + ", ".join(k for k, _, _ in spikes[-3:]) + " tăng trên 30%.")
+
+        predict = [
+            f"Dự kiến {cur['month']} chi khoảng {_vnd_text(projected)}"
+            + (
+                f", {'cao' if projected > average else 'thấp'} hơn trung bình các tháng trước "
+                f"({_vnd_text(average)}) {abs(pct(projected, average))}%."
+                if average
+                else "."
+            )
+        ]
+
+        top = sorted(
+            {k for r in rows for k in r["categories"]}, key=lambda k: -sum(r["categories"].get(k, 0) for r in rows)
+        )
+        labels = [r["month"].split("/")[0] for r in rows]
+        self.actions = [a for a in self.actions if a["type"] != "show_report"]
+        self.actions.append(
+            {
+                "type": "show_report",
+                "data": {
+                    "title": f"Thu chi {n} tháng gần nhất",
+                    "labels": labels,
+                    "income": [r["income"] for r in rows],
+                    "expense": [r["expense"] for r in rows],
+                    "columns": ["Danh mục", *labels, f"{labels[-2]} so {labels[-3]}"],
+                    "rows": [
+                        [
+                            k,
+                            *[r["categories"].get(k, 0) for r in rows],
+                            change(last["categories"].get(k, 0), prev["categories"].get(k, 0)),
+                        ]
+                        for k in top[:5]
+                    ]
+                    + [
+                        ["Tổng chi", *[r["expense"] for r in rows], change(last["expense"], prev["expense"])],
+                        ["Thu nhập", *[r["income"] for r in rows], change(last["income"], prev["income"])],
+                    ],
+                    "note": f"{labels[-1]} tính đến {today:%d/%m}, dự kiến cả tháng {_vnd_text(projected)}.",
+                },
+            }
+        )
+        return {
+            "months": rows,
+            "average_full_month_expense": average,
+            "projected_this_month": projected,
+            "compare": compare,
+            "assess": assess,
+            "predict": predict,
+        }
 
     def forecast_month(self) -> dict:
         f = forecaster.forecast_month(self.s.transactions, self.now)

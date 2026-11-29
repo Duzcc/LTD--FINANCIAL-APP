@@ -15,7 +15,40 @@ def _vnd(x: float | None) -> str:
     return f"{round(x):,}".replace(",", ".") + "đ"
 
 
+OFF_TOPIC = (
+    "Mình chỉ hỗ trợ về thu chi, ngân sách, tiết kiệm và cách dùng ứng dụng nên không trả lời câu này. "
+    'Bạn thử hỏi: "Tháng này mục nào tốn nhiều nhất?"'
+)
+
+HELP = (
+    "Mình giúp được:\n"
+    "• Xem thu chi, số dư ví, mục tốn nhiều nhất\n"
+    "• So sánh chi tiêu các tháng kèm bảng, biểu đồ và dự đoán\n"
+    "• Kiểm tra ngân sách, gợi ý mức nên chi mỗi ngày\n"
+    "• Tìm giao dịch, xem các khoản nợ, khoản chi bất thường\n"
+    '• Ghi nhanh giao dịch, ví dụ "ăn trưa 45k"'
+)
+
+# không có từ nào dính tới tiền bạc hay ứng dụng thì coi là ngoài phạm vi
+_FINANCE_WORDS = re.compile(
+    r"\b(tien|chi|thu|tieu|vi|ngan sach|tiet kiem|giao dich|danh muc|no|vay|muon|luong|mua|tra|gia|dong|trieu|"
+    r"nghin|ngan|so du|tai san|tai chinh|bao cao|xu huong|du bao|muc|khoan|"
+    r"ton|ngon|tong quan|thu nhap|hoa don|dau tu|lai suat|ngan hang|the|app|ung dung|an|uong|ca phe|xang|"
+    r"nhieu nhat|it nhat|bao nhieu|so sanh|phan tich|tinh hinh)\b"
+)
+# chủ đề rõ ràng không liên quan, trừ khi câu có nói tới tiền (ví dụ "tiền xem bóng đá tháng này")
+_OFF_TOPIC = re.compile(
+    r"\b(thoi tiet|bong da|bai hat|bai tho|lam tho|ke chuyen|truyen cuoi|viet code|lap trinh|python|javascript|"
+    r"dich sang|giai toan|phuong trinh|nau mon|cong thuc nau|choi game|chinh tri|nguoi yeu)\b"
+)
+# xét trên chữ có dấu: bỏ dấu thì "mùa thu" thành "mua thu"
+_MONEY_WORDS = re.compile(
+    r"\b(tiền|tien|chi tiêu|tiêu|ngân sách|giá|mua|trả|lương|số dư|giao dịch|đồng|triệu|nghìn|k)\b"
+)
+
 INTENTS: list[tuple[str, str]] = [
+    (r"\b(lam duoc gi|giup duoc gi|ban la ai|huong dan|tinh nang|cach (them|tao|xoa|sua|dung|xuat|quet))\b", "help"),
+    (r"\b(xu huong|so sanh|bien dong|qua cac thang|cac thang|phan tich chi tieu|bao cao)\b", "trend"),
     (r"\b(so du|con bao nhieu tien|tong tai san)\b", "balance"),
     (r"\b(duoc chi|nen chi|chi duoc|chi toi da|goi y chi tieu|moi ngay chi)\b", "allowance"),
     (r"\b(bat thuong|dot bien|kha nghi)\b", "anomaly"),
@@ -24,7 +57,7 @@ INTENTS: list[tuple[str, str]] = [
     (r"\bngan sach\b|\bvuot\b|\bhan muc\b", "budget"),
     (r"\b(so no|du no|tra no|thu no|di vay|cho vay|khoan vay|tien vay|muon tien|con no|dang no)\b", "debts"),
     (r"\b(trong vi|cac vi|so du vi)\b", "balance"),
-    (r"\b(danh muc|nhieu nhat|tieu vao|chi vao|co cau)\b", "categories"),
+    (r"\b(danh muc|nhieu nhat|nhieu tien nhat|ton nhieu|ngon nhieu|tieu vao|chi vao|co cau)\b", "categories"),
     (r"\b(tiet kiem|meo|loi khuyen|lam sao|bot tieu|lam gi de|nen lam gi)\b", "advice"),
     (r"\b(tim|giao dich|khoan|lan nao|nhung lan|mua o dau)\b", "find"),
     (r"\b(tong quan|thang nay|chi bao nhieu|thu bao nhieu|tinh hinh)\b", "overview"),
@@ -41,6 +74,7 @@ STRICT_INTENTS: list[tuple[str, str]] = [
         "habits",
     ),
     (r"^\W*(xin chào|chào|hello|hi|hey|alo)\b(?!.*\d)", "greet"),
+    (r"hướng dẫn|làm được gì|giúp được gì|bạn là ai|tính năng|cách (thêm|tạo|xóa|xoá|sửa|dùng|xuất|quét)", "help"),
     # "lạ", "trùng" bỏ dấu thành "la", "trung" sẽ khớp cả "là", "trung bình"
     (r"\b(lạ|trùng)\b", "anomaly"),
     # "nợ/vay/mượn" và "ví" cần giữ dấu để không khớp nhầm "nó", "vậy", "muốn", "vì"
@@ -56,10 +90,12 @@ def detect_intent(question: str) -> str:
         if re.search(pattern, text) and (intent != "simulate" or _has_target(simulate_args(question))):
             return intent
     f = fold(question)
+    if _OFF_TOPIC.search(f) and not _MONEY_WORDS.search(text):
+        return "off_topic"
     for pattern, intent in INTENTS:
         if re.search(pattern, f):
             return intent
-    return "overview"
+    return "overview" if _FINANCE_WORDS.search(f) or re.search(r"\d", f) else "off_topic"
 
 
 _SIM_TARGET = re.compile(
@@ -97,6 +133,16 @@ def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
             "Chào bạn! Mình có thể xem tình hình thu chi, dự báo cuối tháng, gợi ý ngân sách, "
             'tìm giao dịch hay ghi nhanh một khoản như "ăn trưa 45k". Bạn muốn xem gì?'
         ), []
+    if intent == "off_topic":
+        return OFF_TOPIC, []
+    if intent == "help":
+        return HELP, []
+    if intent == "trend":
+        t = kit.spending_trend()
+        if "note" in t:
+            return t["note"], ["spending_trend"]
+        parts = [("So sánh", t["compare"]), ("Đánh giá", t["assess"]), ("Dự đoán", t["predict"])]
+        return "\n".join(f"{h}:\n" + "\n".join(f"• {x}" for x in xs) for h, xs in parts if xs), ["spending_trend"]
     if intent == "habits":
         r = kit.spending_habits()
         if not r["count"]:
@@ -215,12 +261,14 @@ def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
         c = kit.get_category_spending("this_month")
         if not c["categories"]:
             return "Tháng này chưa có khoản chi nào.", ["get_category_spending"]
-        top = c["categories"][:3]
-        return (
-            "Tháng này bạn chi nhiều nhất cho "
-            + ", ".join(f"{x['name']} ({_vnd(x['amount'])}, {round(x['share'] * 100)}%)" for x in top)
-            + "."
-        ), ["get_category_spending"]
+        top, rest = c["categories"][0], c["categories"][1:3]
+        msg = f"Tháng này bạn chi nhiều nhất cho {top['name']}: {_vnd(top['amount'])} ({round(top['share'] * 100)}% tổng chi)"
+        if top["top_items"]:
+            msg += ", chủ yếu là " + ", ".join(f"{x['note']} ({_vnd(x['amount'])})" for x in top["top_items"])
+        msg += "."
+        if rest:
+            msg += " Tiếp theo: " + ", ".join(f"{x['name']} ({_vnd(x['amount'])})" for x in rest) + "."
+        return msg, ["get_category_spending"]
 
     if intent == "find":
         query = re.sub(r"\b(tim|tìm|giao dịch|khoản|các|những)\b", " ", question, flags=re.I).strip()
