@@ -41,22 +41,18 @@ class PeriodReport {
         labels.add('${date.year}');
         date = DateTime(date.year + 1);
       } else {
-        labels.add(from.year == last.year
-            ? 'T${date.month}'
-            : '${date.month}/${date.year % 100}');
+        labels.add(from.year == last.year ? 'T${date.month}' : '${date.month}/${date.year % 100}');
         date = DateTime(date.year, date.month + 1);
       }
     }
 
     for (final entry in entries) {
       if (entry.date.isBefore(from) || !entry.date.isBefore(until)) continue;
-      if (entry.excluded || (!entry.kind.isIncome && !entry.kind.isExpense))
-        continue;
+      if (entry.excluded || (!entry.kind.isIncome && !entry.kind.isExpense)) continue;
 
       totals.add(entry);
       series[bucket(entry.date)]!.add(entry);
-      final amounts =
-          entry.kind.isIncome ? incomeByCategory : expenseByCategory;
+      final amounts = entry.kind.isIncome ? incomeByCategory : expenseByCategory;
       final id = entry.categoryId;
       amounts[id] = (amounts[id] ?? 0) + entry.amount;
     }

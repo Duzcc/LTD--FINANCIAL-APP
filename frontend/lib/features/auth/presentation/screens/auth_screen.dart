@@ -143,9 +143,7 @@ class _AuthScreenState extends State<AuthScreen> with BusyState {
                                 textCapitalization: TextCapitalization.words,
                                 maxLength: 50,
                                 decoration: const InputDecoration(
-                                    labelText: 'Họ và tên',
-                                    counterText: '',
-                                    prefixIcon: Icon(Icons.person_outline)),
+                                    labelText: 'Họ và tên', counterText: '', prefixIcon: Icon(Icons.person_outline)),
                                 validator: validateName),
                             const SizedBox(height: 12),
                           ],

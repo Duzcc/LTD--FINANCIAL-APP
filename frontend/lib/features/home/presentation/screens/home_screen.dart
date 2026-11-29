@@ -35,42 +35,27 @@ class HomeScreen extends StatelessWidget {
                         onPressed: () => Scaffold.of(context).openDrawer(),
                         icon: const Icon(Icons.menu)),
                     Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                          Row(children: [
-                            Flexible(
-                                child: Text(
-                                    p.hideBalance
-                                        ? '••••••'
-                                        : money(p.totalBalance(p.currency),
-                                            p.currency),
-                                    style: const TextStyle(
-                                        fontSize: 26,
-                                        fontWeight: FontWeight.w800),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)),
-                            IconButton(
-                                tooltip:
-                                    p.hideBalance ? 'Hiện số dư' : 'Ẩn số dư',
-                                onPressed: () =>
-                                    p.preferences(hidden: !p.hideBalance),
-                                icon: Icon(
-                                    p.hideBalance
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                    size: 18))
-                          ]),
-                          Text(
-                              p.hasManyCurrencies && !p.hideBalance
-                                  ? 'Tổng số dư • quy đổi mọi ví ≈ ${money(p.convertedTotal(p.currency), p.currency)}'
-                                  : 'Tổng số dư • Xin chào, ${p.displayName}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary)),
-                        ])),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Flexible(
+                            child: Text(p.hideBalance ? '••••••' : money(p.totalBalance(p.currency), p.currency),
+                                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis)),
+                        IconButton(
+                            tooltip: p.hideBalance ? 'Hiện số dư' : 'Ẩn số dư',
+                            onPressed: () => p.preferences(hidden: !p.hideBalance),
+                            icon: Icon(p.hideBalance ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                size: 18))
+                      ]),
+                      Text(
+                          p.hasManyCurrencies && !p.hideBalance
+                              ? 'Tổng số dư • quy đổi mọi ví ≈ ${money(p.convertedTotal(p.currency), p.currency)}'
+                              : 'Tổng số dư • Xin chào, ${p.displayName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    ])),
                     IconButton(
                         key: const ValueKey('quick-entry-button'),
                         tooltip: 'Nhập nhanh bằng AI',
@@ -78,23 +63,19 @@ class HomeScreen extends StatelessWidget {
                         icon: const BrandLogo.ai(size: 26)),
                     IconButton(
                         tooltip: 'Tìm giao dịch',
-                        onPressed: () =>
-                            openPage(context, const LedgerScreen()),
+                        onPressed: () => openPage(context, const LedgerScreen()),
                         icon: const Icon(Icons.search)),
                     IconButton(
                         tooltip: 'Chọn tiền tệ báo cáo',
                         onPressed: () async {
-                          final unit = await openPage<String>(
-                              context,
-                              CurrencySelectionScreen(
-                                  selectedCurrency: p.currency));
+                          final unit =
+                              await openPage<String>(context, CurrencySelectionScreen(selectedCurrency: p.currency));
                           if (unit != null) p.preferences(unit: unit);
                         },
                         icon: const Icon(Icons.currency_exchange, size: 22)),
                   ])),
               const TabBar(tabs: [Tab(text: 'Báo cáo'), Tab(text: 'Sổ nợ')]),
-              const Expanded(
-                  child: TabBarView(children: [OverviewTab(), DebtOverview()])),
+              const Expanded(child: TabBarView(children: [OverviewTab(), DebtOverview()])),
             ])));
   }
 }
@@ -104,8 +85,7 @@ class OverviewTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.watch<FinanceProvider>();
-    final recent = p.entriesInCurrency(p.currency).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    final recent = p.entriesInCurrency(p.currency).toList()..sort((a, b) => b.date.compareTo(a.date));
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -153,8 +133,7 @@ class _ReportCarouselState extends State<ReportCarousel> {
     super.dispose();
   }
 
-  void go(int i) => controller.animateToPage(i,
-      duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  void go(int i) => controller.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
 
   @override
   Widget build(BuildContext context) {
@@ -170,8 +149,7 @@ class _ReportCarouselState extends State<ReportCarousel> {
           action: 'Xem báo cáo',
           onTap: () => openPage(
             context,
-            StatisticsScreen(
-                weekly: showWeek, showIncome: page == 1 && trendIncome),
+            StatisticsScreen(weekly: showWeek, showIncome: page == 1 && trendIncome),
           ),
         ),
         Panel(
@@ -189,21 +167,17 @@ class _ReportCarouselState extends State<ReportCarousel> {
                     onPressed: page == 0 ? null : () => go(0),
                     icon: const Icon(Icons.chevron_left)),
                 Expanded(
-                    child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                      for (var i = 0; i < 2; i++)
-                        AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            width: page == i ? 18 : 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                                color: page == i
-                                    ? AppColors.primaryGreen
-                                    : AppColors.divider,
-                                borderRadius: BorderRadius.circular(4))),
-                    ])),
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  for (var i = 0; i < 2; i++)
+                    AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: page == i ? 18 : 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                            color: page == i ? AppColors.primaryGreen : AppColors.divider,
+                            borderRadius: BorderRadius.circular(4))),
+                ])),
                 IconButton(
                     tooltip: 'Báo cáo tiếp theo',
                     onPressed: page == 1 ? null : () => go(1),
@@ -236,31 +210,25 @@ class _ReportCarouselState extends State<ReportCarousel> {
           spacing: 12,
           runSpacing: 4,
           children: [
-            const Text('Báo cáo chi tiêu',
-                style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('Báo cáo chi tiêu', style: TextStyle(fontWeight: FontWeight.w700)),
             FittedBox(
                 fit: BoxFit.scaleDown,
                 child: SegmentedButton<bool>(
                     showSelectedIcon: false,
                     style: const ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                        visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                     segments: const [
                       ButtonSegment(value: true, label: Text('Tuần')),
                       ButtonSegment(value: false, label: Text('Tháng')),
                     ],
                     selected: {weekly},
-                    onSelectionChanged: (v) =>
-                        setState(() => weekly = v.first))),
+                    onSelectionChanged: (v) => setState(() => weekly = v.first))),
           ]),
       const SizedBox(height: 8),
       FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(money(current, p.currency),
-              style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.accentRed))),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.accentRed))),
       Text(
           change == null
               ? 'Tổng đã chi ${weekly ? 'tuần' : 'tháng'} này'
@@ -269,13 +237,9 @@ class _ReportCarouselState extends State<ReportCarousel> {
       const SizedBox(height: 12),
       Expanded(
           child: current == 0 && previous == 0
-              ? const Center(
-                  child: Text('Nhập giao dịch để xem báo cáo',
-                      textAlign: TextAlign.center))
+              ? const Center(child: Text('Nhập giao dịch để xem báo cáo', textAlign: TextAlign.center))
               : CompareBarChart(
-                  labels: weekly
-                      ? const ['Tuần trước', 'Tuần này']
-                      : const ['Tháng trước', 'Tháng này'],
+                  labels: weekly ? const ['Tuần trước', 'Tuần này'] : const ['Tháng trước', 'Tháng này'],
                   values: [previous, current],
                   colors: const [Color(0xFFD9BEA9), AppColors.accentRed])),
     ]);
@@ -323,23 +287,18 @@ class _ReportCarouselState extends State<ReportCarousel> {
                       child: Text(money(value, p.currency),
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: forIncome
-                                  ? AppColors.primaryGreen
-                                  : AppColors.accentRed))),
+                              color: forIncome ? AppColors.primaryGreen : AppColors.accentRed))),
                   const SizedBox(height: 6),
                   Container(
                       height: 3,
                       color: trendIncome == forIncome
-                          ? (forIncome
-                              ? AppColors.primaryGreen
-                              : AppColors.accentRed)
+                          ? (forIncome ? AppColors.primaryGreen : AppColors.accentRed)
                           : Colors.transparent),
                 ]))));
     return Column(children: [
       const Align(
           alignment: Alignment.centerLeft,
-          child: Text('Báo cáo xu hướng',
-              style: TextStyle(fontWeight: FontWeight.w700))),
+          child: Text('Báo cáo xu hướng', style: TextStyle(fontWeight: FontWeight.w700))),
       const SizedBox(height: 6),
       Row(children: [
         metric('Tổng đã chi', expense, false),
@@ -350,8 +309,7 @@ class _ReportCarouselState extends State<ReportCarousel> {
       Expanded(
           child: current.every((v) => v == 0) && previous.every((v) => v == 0)
               ? const Center(child: Text('Nhập giao dịch để xem báo cáo'))
-              : TrendLineChart(
-                  current: current, previous: previous, color: color)),
+              : TrendLineChart(current: current, previous: previous, color: color)),
       const SizedBox(height: 4),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         Container(width: 14, height: 3, color: color),
@@ -369,13 +327,9 @@ class _Metric extends StatelessWidget {
   final Color color;
   @override
   Widget build(BuildContext context) => Column(children: [
-        Text(label,
-            textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+        Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
         const SizedBox(height: 4),
-        FittedBox(
-            child: Text(value,
-                style: TextStyle(
-                    fontSize: 17, fontWeight: FontWeight.w700, color: color))),
+        FittedBox(child: Text(value, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: color))),
       ]);
 }
 
@@ -396,15 +350,11 @@ class _DebtOverviewState extends State<DebtOverview> {
         color: borrowed ? const Color(0xFFF7E9E6) : const Color(0xFFE6F2EA),
         child: Column(children: [
           Text(borrowed ? 'Đi vay • phải trả' : 'Cho vay • cần thu',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.w700, color: color)),
+              textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w700, color: color)),
           const SizedBox(height: 12),
-          PercentRing(
-              value: t.principal == 0 ? 0 : t.settled / t.principal,
-              color: color),
+          PercentRing(value: t.principal == 0 ? 0 : t.settled / t.principal, color: color),
           const SizedBox(height: 12),
-          _Metric('Tổng cộng', money(t.principal, p.currency),
-              AppColors.textPrimary),
+          _Metric('Tổng cộng', money(t.principal, p.currency), AppColors.textPrimary),
           const SizedBox(height: 8),
           _Metric('Còn lại', money(left, p.currency), color),
         ]));
@@ -413,13 +363,9 @@ class _DebtOverviewState extends State<DebtOverview> {
   @override
   Widget build(BuildContext context) {
     final p = context.watch<FinanceProvider>();
-    final entries = p.entries
-        .where((e) =>
-            e.kind.isDebt && p.findWallet(e.walletId)?.currency == p.currency)
-        .toList()
+    final entries = p.entries.where((e) => e.kind.isDebt && p.findWallet(e.walletId)?.currency == p.currency).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
-    final payable = p.debt(borrowed: true),
-        receivable = p.debt(borrowed: false);
+    final payable = p.debt(borrowed: true), receivable = p.debt(borrowed: false);
     final remaining = byPerson ? const <String, double>{} : p.remainingByLoan();
     final balance = receivable - payable;
     return ListView(padding: const EdgeInsets.all(16), children: [
@@ -445,9 +391,7 @@ class _DebtOverviewState extends State<DebtOverview> {
                 child: Text(money(balance, p.currency),
                     style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: balance >= 0
-                            ? AppColors.primaryGreen
-                            : AppColors.accentRed)))),
+                        color: balance >= 0 ? AppColors.primaryGreen : AppColors.accentRed)))),
       ])),
       const SizedBox(height: 16),
       SegmentedButton<bool>(segments: const [
@@ -460,42 +404,32 @@ class _DebtOverviewState extends State<DebtOverview> {
       if (entries.isEmpty)
         const EmptyView(
             title: 'Không có giao dịch nợ nào',
-            subtitle:
-                'Ghi lại người liên quan, số tiền và ngày hẹn trả để dễ theo dõi.',
+            subtitle: 'Ghi lại người liên quan, số tiền và ngày hẹn trả để dễ theo dõi.',
             icon: Icons.handshake_outlined),
       if (byPerson)
         for (final id in entries.map((e) => e.personId).toSet())
-          Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _PersonDebt(personId: id, entries: entries))
+          Padding(padding: const EdgeInsets.only(bottom: 10), child: _PersonDebt(personId: id, entries: entries))
       else
         for (final e in entries) ...[
           EntryTile(e),
           if (e.dueDate != null && remaining.containsKey(e.id))
             Padding(
                 padding: const EdgeInsets.only(left: 16, bottom: 10),
-                child: Text(
-                    dueLabel(dateOnly(e.dueDate!)
-                        .difference(dateOnly(DateTime.now()))
-                        .inDays),
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.accentOrange))),
+                child: Text(dueLabel(dateOnly(e.dueDate!).difference(dateOnly(DateTime.now())).inDays),
+                    style: const TextStyle(fontSize: 12, color: AppColors.accentOrange))),
         ],
       const SizedBox(height: 8),
       Row(children: [
         Expanded(
             child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.accentRed),
-                onPressed: () => openPage(context,
-                    const AddTransactionScreen(initialKind: EntryKind.borrow)),
+                style: FilledButton.styleFrom(backgroundColor: AppColors.accentRed),
+                onPressed: () => openPage(context, const AddTransactionScreen(initialKind: EntryKind.borrow)),
                 icon: const Icon(Icons.south_west),
                 label: const Text('Thêm đi vay'))),
         const SizedBox(width: 10),
         Expanded(
             child: FilledButton.icon(
-                onPressed: () => openPage(context,
-                    const AddTransactionScreen(initialKind: EntryKind.lend)),
+                onPressed: () => openPage(context, const AddTransactionScreen(initialKind: EntryKind.lend)),
                 icon: const Icon(Icons.north_east),
                 label: const Text('Thêm cho vay'))),
       ]),
@@ -520,10 +454,8 @@ class _PersonDebt extends StatelessWidget {
             shape: const Border(),
             collapsedShape: const Border(),
             leading: const RoundIcon(Icons.person_outline),
-            title: Text(p.personName(personId),
-                style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text(
-                'Cần thu ${money(receivable, p.currency)} • Phải trả ${money(payable, p.currency)}'),
+            title: Text(p.personName(personId), style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text('Cần thu ${money(receivable, p.currency)} • Phải trả ${money(payable, p.currency)}'),
             childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             children: [
               Wrap(spacing: 8, children: [
@@ -547,8 +479,7 @@ class _PersonDebt extends StatelessWidget {
                               initialWalletId: wallet,
                               initialAmount: payable)),
                       child: const Text('Trả nợ')),
-                if (receivable <= 0 && payable <= 0)
-                  const Chip(label: Text('Đã tất toán')),
+                if (receivable <= 0 && payable <= 0) const Chip(label: Text('Đã tất toán')),
               ]),
               const SizedBox(height: 8),
               for (final e in own) EntryTile(e),
