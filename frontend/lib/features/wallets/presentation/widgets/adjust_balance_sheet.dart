@@ -18,7 +18,6 @@ class _AdjustBalanceSheetState extends State<AdjustBalanceSheet> {
   final form = GlobalKey<FormState>();
   late final actual =
       TextEditingController(text: formatAmountInput(context.read<FinanceProvider>().balance(widget.wallet.id)));
-  final picked = <bool, String>{};
   bool excluded = true;
 
   @override
@@ -33,7 +32,12 @@ class _AdjustBalanceSheetState extends State<AdjustBalanceSheet> {
   }
 
   void save(double diff, String? categoryId) {
-    if (!form.currentState!.validate() || categoryId == null) return;
+    if (!form.currentState!.validate()) return;
+    if (categoryId == null) {
+      message(
+          context, 'Chưa có danh mục ${diff > 0 ? 'thu' : 'chi'} để ghi khoản điều chỉnh. Hãy tạo một danh mục trước.');
+      return;
+    }
     final p = context.read<FinanceProvider>();
     attempt(context, () {
       p.adjustBalance(widget.wallet.id, parseAmount(actual.text)!, categoryId: categoryId, excluded: excluded);
@@ -49,9 +53,13 @@ class _AdjustBalanceSheetState extends State<AdjustBalanceSheet> {
     final current = p.balance(w.id);
     final diff = (parseAmount(actual.text) ?? current) - current;
     final income = diff > 0;
+    // Danh mục tự chọn như giao dịch ngân hàng ở backend (sepay.service.js): "khác" > Sinh hoạt > đầu tiên.
     final options = p.categories.where((c) => c.income == income).toList();
-    final fallback = income && options.any((c) => c.id == 'other_income') ? 'other_income' : options.firstOrNull?.id;
-    final categoryId = options.any((c) => c.id == picked[income]) ? picked[income] : fallback;
+    final categoryId = (options.where((c) => c.id == 'other_income').firstOrNull ??
+            options.where((c) => !income && c.name.toLowerCase().contains('khác')).firstOrNull ??
+            options.where((c) => !income && c.id == 'life').firstOrNull ??
+            options.firstOrNull)
+        ?.id;
     return Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: SingleChildScrollView(
@@ -89,13 +97,6 @@ class _AdjustBalanceSheetState extends State<AdjustBalanceSheet> {
                                   : AppColors.accentRed)),
                   if (diff.abs() >= 0.5) ...[
                     const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                        key: ValueKey('adjust-category-$income'),
-                        initialValue: categoryId,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Danh mục'),
-                        items: [for (final c in options) DropdownMenuItem(value: c.id, child: Text(c.name))],
-                        onChanged: (v) => setState(() => picked[income] = v!)),
                     SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         tileColor: Colors.transparent,

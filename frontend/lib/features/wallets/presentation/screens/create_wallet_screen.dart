@@ -5,7 +5,6 @@ import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
 import 'package:finance_app/core/widgets/finance_ui.dart';
 import 'package:finance_app/features/wallets/presentation/screens/currency_selection_screen.dart';
-import 'package:finance_app/core/services/notification_service.dart';
 import 'package:finance_app/features/finance/presentation/widgets/entity_icons.dart';
 import 'package:finance_app/features/wallets/presentation/screens/wallet_icon_screen.dart';
 
@@ -23,9 +22,7 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
   late final opening = TextEditingController(text: formatAmountInput(widget.wallet?.opening ?? 0));
   late final target = TextEditingController(text: formatAmountInput(widget.wallet?.target ?? 0));
   late String currency = widget.wallet?.currency ?? 'VND';
-  late bool savings = widget.wallet?.savings ?? widget.savings,
-      excluded = widget.wallet?.excluded ?? false,
-      notify = widget.wallet?.notify ?? false;
+  late bool savings = widget.wallet?.savings ?? widget.savings, excluded = widget.wallet?.excluded ?? false;
   late int? symbol = widget.wallet?.symbol;
   late DateTime? deadline = widget.wallet?.deadline;
   late DateTime? startDate = widget.wallet?.startDate ?? (widget.wallet == null ? dateOnly(DateTime.now()) : null);
@@ -42,6 +39,13 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
     return n == null || !n.isFinite || n < 0 ? 'Nhập số hợp lệ, không âm' : null;
   }
 
+  String? requiredAmount(String? v) => (v ?? '').trim().isEmpty ? 'Vui lòng nhập thông tin này' : amountValidator(v);
+
+  String? targetValidator(String? v) {
+    final n = parseAmount(v ?? '');
+    return n == null || !n.isFinite || n <= 0 ? 'Nhập mục tiêu lớn hơn 0' : null;
+  }
+
   double amountOf(TextEditingController c) => parseAmount(c.text) ?? 0;
 
   IconData get shownIcon => symbol == null
@@ -53,15 +57,12 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
     if (i != null && mounted) setState(() => symbol = i);
   }
 
-  Future<void> setNotify(bool v) async {
-    setState(() => notify = v);
-    if (v && !await NotificationService.instance.requestPermission() && mounted) {
-      message(context, 'Chưa được cấp quyền thông báo. Hãy bật trong Cài đặt của hệ điều hành.');
-    }
-  }
-
   void save() {
     if (!form.currentState!.validate()) return;
+    if (savings && (startDate == null || deadline == null)) {
+      message(context, 'Vui lòng chọn ngày bắt đầu và ngày kết thúc.');
+      return;
+    }
     final p = context.read<FinanceProvider>();
     attempt(context, () {
       p.saveWallet(MoneyWallet(
@@ -71,7 +72,7 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
           currency: currency,
           savings: savings,
           excluded: excluded,
-          notify: savings && notify,
+          notify: false,
           symbol: symbol,
           target: savings ? amountOf(target) : 0,
           startDate: savings ? startDate : null,
@@ -155,7 +156,7 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
                   inputFormatters: [AmountInputFormatter()],
                   decoration: InputDecoration(
                       labelText: savings ? 'Số tiền ban đầu' : 'Số dư hiện có', hintText: '0', suffixText: currency),
-                  validator: amountValidator),
+                  validator: savings ? requiredAmount : amountValidator),
             ])),
             if (savings) ...[
               const SizedBox(height: 16),
@@ -166,10 +167,8 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
                     inputFormatters: [AmountInputFormatter()],
                     decoration: InputDecoration(
-                        labelText: 'Mục tiêu tiết kiệm',
-                        hintText: 'Số tiền cần đạt (không bắt buộc)',
-                        suffixText: currency),
-                    validator: amountValidator),
+                        labelText: 'Mục tiêu tiết kiệm', hintText: 'Số tiền cần đạt', suffixText: currency),
+                    validator: targetValidator),
                 ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.play_circle_outline),
@@ -195,13 +194,8 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.event_outlined),
                     title: const Text('Ngày kết thúc'),
-                    subtitle: Text(deadline == null ? 'Chưa đặt thời hạn' : dayLabel(deadline!)),
-                    trailing: deadline == null
-                        ? const Icon(Icons.chevron_right)
-                        : IconButton(
-                            tooltip: 'Bỏ thời hạn',
-                            onPressed: () => setState(() => deadline = null),
-                            icon: const Icon(Icons.clear)),
+                    subtitle: Text(deadline == null ? 'Chưa chọn' : dayLabel(deadline!)),
+                    trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
                       final first = startDate ?? DateTime(2020);
                       final initial = deadline ?? DateTime.now();
@@ -212,14 +206,6 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
                           lastDate: DateTime(2100));
                       if (d != null && mounted) setState(() => deadline = d);
                     }),
-                SwitchListTile(
-                    key: const ValueKey('wallet-notify'),
-                    contentPadding: EdgeInsets.zero,
-                    tileColor: Colors.transparent,
-                    title: const Text('Bật thông báo'),
-                    subtitle: const Text('Nhận thông báo khi ví có giao dịch mới từ thiết bị khác.'),
-                    value: notify,
-                    onChanged: setNotify),
               ]))
             ],
             const SizedBox(height: 16),

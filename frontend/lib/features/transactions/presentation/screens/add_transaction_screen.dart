@@ -173,7 +173,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           walletId: walletId!,
           destinationId: kind == EntryKind.transfer ? destinationId : null,
           categoryId: kind.isExpense || kind.isIncome ? categoryId : null,
-          personId: personId,
+          personId: kind == EntryKind.transfer ? null : personId,
           date: date,
           dueDate: kind.isDebt ? dueDate : null,
           note: note.text.trim(),
@@ -406,26 +406,29 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         child: Text(
                             'Chuyển tiền nội bộ chỉ thay đổi số dư hai ví, không tính vào thu nhập hoặc chi tiêu.'))
                   ],
-                  const SizedBox(height: 10),
-                  ListTile(
-                      leading: const RoundIcon(Icons.person_outline),
-                      title: Text(kind.isDebt ? 'Đối tượng (người vay / cho vay)' : 'Đối tượng'),
-                      subtitle: Text(personId == null
-                          ? (kind.isDebt ? 'Bắt buộc với vay / nợ' : 'Chọn người hoặc cửa hàng')
-                          : '${p.personName(personId)}${remaining == null ? '' : ' • ${kind == EntryKind.repay ? 'còn phải trả' : 'còn phải thu'} ${money(remaining, unit)}'}'),
-                      trailing: personId == null
-                          ? const Icon(Icons.chevron_right)
-                          : IconButton(
-                              tooltip: 'Bỏ đối tượng',
-                              onPressed: () => setState(() => personId = null),
-                              icon: const Icon(Icons.clear)),
-                      onTap: () async {
-                        final person =
-                            await openPage<MoneyPerson>(context, SelectPersonScreen(selectedPerson: personId));
-                        if (person != null && mounted) {
-                          setState(() => personId = person.id);
-                        }
-                      }),
+                  // Chuyển tiền chỉ giữa các ví của mình, không gắn đối tượng.
+                  if (kind != EntryKind.transfer) ...[
+                    const SizedBox(height: 10),
+                    ListTile(
+                        leading: const RoundIcon(Icons.person_outline),
+                        title: Text(kind.isDebt ? 'Đối tượng (người vay / cho vay)' : 'Đối tượng'),
+                        subtitle: Text(personId == null
+                            ? (kind.isDebt ? 'Bắt buộc với vay / nợ' : 'Chọn người hoặc cửa hàng')
+                            : '${p.personName(personId)}${remaining == null ? '' : ' • ${kind == EntryKind.repay ? 'còn phải trả' : 'còn phải thu'} ${money(remaining, unit)}'}'),
+                        trailing: personId == null
+                            ? const Icon(Icons.chevron_right)
+                            : IconButton(
+                                tooltip: 'Bỏ đối tượng',
+                                onPressed: () => setState(() => personId = null),
+                                icon: const Icon(Icons.clear)),
+                        onTap: () async {
+                          final person =
+                              await openPage<MoneyPerson>(context, SelectPersonScreen(selectedPerson: personId));
+                          if (person != null && mounted) {
+                            setState(() => personId = person.id);
+                          }
+                        }),
+                  ],
                   if (remaining != null && remaining > 0)
                     Align(
                         alignment: Alignment.centerLeft,
