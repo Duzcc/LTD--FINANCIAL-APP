@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:provider/provider.dart';
@@ -90,13 +91,18 @@ void main() {
       await t.pump(const Duration(milliseconds: 200));
       if (f.evaluate().isNotEmpty) return;
     }
-    throw TestFailure('Không thấy: $f');
+    final shown = find.byType(Text).evaluate().map((e) => (e.widget as Text).data).whereType<String>();
+    throw TestFailure('Không thấy: $f\nĐang hiện: ${shown.take(20).join(' | ')}');
   }
 
   testWidgets('Chạy thử ứng dụng với backend', (t) async {
     (await SharedPreferences.getInstance()).clear();
+    // phiên đăng nhập nằm trong Keychain, trên iOS không mất khi xóa app
+    await const FlutterSecureStorage().deleteAll();
     app.main();
     await settle(t, 1500);
+    // máy ảo chậm có thể chưa qua màn khởi động
+    await waitFor(t, find.text('Đăng ký'), seconds: 60);
 
     await tapText(t, 'Đăng ký');
     final email = 'demo${DateTime.now().millisecondsSinceEpoch % 100000}@nhom3.vn';
@@ -116,7 +122,8 @@ void main() {
     await tapText(t, 'Quay lại đăng nhập');
     await tapText(t, 'Đăng nhập');
     await t.enterText(find.byKey(const ValueKey('auth-password')), 'matkhau123');
-    await tapText(t, 'Đăng nhập');
+    // chữ "Đăng nhập" đầu tiên là nút chuyển tab, nút gửi nằm sau
+    await tapText(t, 'Đăng nhập', last: true);
     await waitFor(t, find.byType(MainScreen));
     await shot(t, '02_tong_quan_moi');
 
@@ -138,7 +145,7 @@ void main() {
     await quick('ăn phở 45k sáng nay', '04_nhap_nhanh_pho');
     await quick('đổ xăng 70.000 hôm nay', '05_nhap_nhanh_xang');
     await quick('cho Minh mượn 500k', '06_nhap_nhanh_cho_vay');
-    expect(p.entries.length, 4);
+    expect(p.entries.length, 4, reason: p.entries.map((e) => '${e.kind.name} ${e.amount} ${e.note}').join('; '));
 
     await tapText(t, 'Ngân sách', last: true);
     await t.tap(find.byTooltip('Sửa mục tiêu tháng'));
@@ -160,10 +167,15 @@ void main() {
     await shot(t, '11_tai_khoan_dong_bo');
     expect(p.pendingChanges, 0);
     expect(p.syncError, isNull);
-    await tapText(t, 'Hỏi trợ lý tài chính');
+    // trợ lý mở từ menu bên ở tab Tổng quan
+    await tapText(t, 'Tổng quan', last: true);
+    await t.tap(find.byKey(const ValueKey('open-drawer')));
+    await settle(t);
+    await tapText(t, 'Trợ lý AI', last: true);
     await t.enterText(find.byKey(const ValueKey('assistant-input')), 'Dự báo chi tiêu cuối tháng');
     await t.tap(find.byTooltip('Gửi'));
-    await waitFor(t, find.textContaining(RegExp('dự kiến|Dự báo cả tháng')));
+    // bật LLM thì câu chữ khác nên chờ câu trả lời có số tiền; máy ảo chậm cần chờ lâu hơn
+    await waitFor(t, find.textContaining(RegExp(r'\d{1,3}(\.\d{3})+ ?đ')), seconds: 60);
     await shot(t, '12_tro_ly_ai');
 
     await t.enterText(find.byKey(const ValueKey('assistant-input')), 'ghi giúp trà sữa 35k');

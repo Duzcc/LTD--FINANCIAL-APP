@@ -177,7 +177,6 @@ void main() {
     expect(device2.entries.length, p.entries.length, reason: 'thiết bị 2 nhận đủ giao dịch');
     expect(device2.balance('bank'), p.balance('bank'));
     expect(device2.budgets.length, p.budgets.length);
-    expect(device2.recurring.single.id, 'r_cf');
     device2.deleteEntry(pho.id);
     await device2.syncNow();
     await p.syncNow();

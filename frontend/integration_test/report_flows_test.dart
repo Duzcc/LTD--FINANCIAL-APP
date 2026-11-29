@@ -56,6 +56,12 @@ void main() {
 
   Future<void> tapText(WidgetTester t, String text) => tap(t, find.text(text));
 
+  // danh mục mới nằm cuối dải cuộn ngang, chọn qua "Xem tất cả" như người dùng
+  Future<void> pickCategory(WidgetTester t, String name) async {
+    await tapText(t, 'Xem tất cả');
+    await tapText(t, name);
+  }
+
   Future<void> type(WidgetTester t, Finder field, String text) async {
     await reveal(t, field);
     await t.enterText(field.last, text);
@@ -235,7 +241,7 @@ void main() {
     final amountText =
         t.widget<EditableText>(find.descendant(of: amountField, matching: find.byType(EditableText))).controller.text;
     expect(parseAmount(amountText), 70000, reason: 'nút cộng nhanh cộng dồn vào số tiền');
-    await tapText(t, 'Cà phê');
+    await pickCategory(t, 'Cà phê');
     await pickWallet('Ngân hàng ACB');
     await type(t, find.byKey(const ValueKey('transaction-note')), 'Cà phê sáng');
     await shot(t, 'them_chi_tieu');
@@ -311,7 +317,7 @@ void main() {
     // Luồng 2 / Bảng 32: ngân sách
     await openAdd();
     await type(t, find.byKey(const ValueKey('transaction-amount')), '120000');
-    await tapText(t, 'Cà phê');
+    await pickCategory(t, 'Cà phê');
     await pickWallet('Ngân hàng ACB');
     await tapText(t, 'Lưu giao dịch');
 
