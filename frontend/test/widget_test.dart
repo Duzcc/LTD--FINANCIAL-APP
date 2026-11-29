@@ -210,7 +210,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     p.dispose();
   });
-  testWidgets('Tài khoản không còn các chức năng đã gỡ, vẫn giữ đăng nhập', (tester) async {
+  testWidgets('Tài khoản mở được báo cáo, thông báo, xuất dữ liệu và đăng nhập', (tester) async {
     final p = FinanceProvider();
     await tester.pumpWidget(ChangeNotifierProvider.value(value: p, child: const MaterialApp(home: AccountScreen())));
     await tester.pumpAndSettle();
@@ -218,15 +218,18 @@ void main() {
       'TRỢ LÝ AI',
       'ỨNG DỤNG',
       'Kết nối ngân hàng • VietQR',
-      'Báo cáo thống kê',
       'Giao dịch định kỳ',
-      'Xuất Excel / CSV',
       'Khóa ứng dụng bằng PIN',
       'Sao lưu',
     ]) {
       expect(find.text(label), findsNothing, reason: label);
     }
-    expect(find.text('Đăng nhập / Đăng ký'), findsOneWidget);
+    for (final label in ['Báo cáo thống kê', 'Xuất Excel / CSV', 'Thông báo nhắc nhở']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    final login = find.text('Đăng nhập / Đăng ký');
+    await tester.scrollUntilVisible(login, 200);
+    expect(login, findsOneWidget);
     p.dispose();
   });
   testWidgets('Chuyển tiền vượt số dư bị chặn, không có nút vẫn lưu', (tester) async {

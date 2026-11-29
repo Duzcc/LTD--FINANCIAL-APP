@@ -91,7 +91,7 @@ void main() {
         personId: 'an',
         date: now.subtract(const Duration(days: 40)),
         dueDate: now.subtract(const Duration(days: 2))));
-    p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: now, amount: 6000000));
+    p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: now, amount: 1000000200000));
     p.saveBudget(MoneyBudget(id: 'food', categoryId: 'food', month: now, amount: 200000));
     p.saveBudget(MoneyBudget(id: 'house', categoryId: 'house', month: now, amount: 999999999999));
     await p.flush();
@@ -170,7 +170,7 @@ void main() {
             await t.tap(find.descendant(of: find.byType(MainScreen), matching: find.text(tab)).last);
             await wait(t);
           }
-          for (final tab in ['Sổ nợ', 'Ví', 'Tổng quan']) {
+          for (final tab in ['Sổ nợ', 'Báo cáo']) {
             where = 'tab tổng quan/$tab';
             await t.tap(find.text(tab).first);
             await wait(t);
