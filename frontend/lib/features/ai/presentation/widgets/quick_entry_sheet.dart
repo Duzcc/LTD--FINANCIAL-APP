@@ -108,15 +108,16 @@ class _QuickEntrySheetState extends State<QuickEntrySheet> {
                 const SizedBox(width: 10),
                 const Expanded(
                     child: Text('Nhập nhanh bằng AI', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
-                TextButton.icon(
-                    onPressed: () {
-                      final nav = Navigator.of(context);
-                      final ctx = nav.context;
-                      nav.pop();
-                      openPage(ctx, const ReceiptScanScreen());
-                    },
-                    icon: const Icon(Icons.document_scanner_outlined, size: 18),
-                    label: const Text('Quét hóa đơn')),
+                Flexible(
+                    child: TextButton.icon(
+                        onPressed: () {
+                          final nav = Navigator.of(context);
+                          final ctx = nav.context;
+                          nav.pop();
+                          openPage(ctx, const ReceiptScanScreen());
+                        },
+                        icon: const Icon(Icons.document_scanner_outlined, size: 18),
+                        label: const Text('Quét hóa đơn'))),
               ]),
               const SizedBox(height: 6),
               const Text(

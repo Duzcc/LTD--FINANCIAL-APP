@@ -33,7 +33,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
         ? Future.value(null)
         : !force && repo.cachedInsights != null
             ? Future.value(repo.cachedInsights)
-            : repo.insights();
+            // gọi sau khung hình đầu: còn thay đổi chưa đồng bộ thì app đồng bộ trước và báo cập nhật giao diện
+            : Future(repo.insights);
   }
 
   void _applyBudget(FinanceProvider p, BudgetSuggestion s) {

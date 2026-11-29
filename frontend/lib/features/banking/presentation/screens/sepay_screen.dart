@@ -19,7 +19,10 @@ class _SepayScreenState extends State<SepayScreen> with BusyState {
   @override
   void initState() {
     super.initState();
-    load();
+    // đợi dựng xong khung hình đầu, gọi máy chủ có thể đồng bộ và cập nhật giao diện ngay
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) load();
+    });
   }
 
   Future<void> load() async {

@@ -99,10 +99,15 @@ class WalletCard extends StatelessWidget {
                   title: Text(w.name),
                   subtitle: Text(
                       '${w.savings ? 'Tiết kiệm' : 'Cơ bản'} • ${w.currency}${w.excluded ? ' • không tính vào tổng' : ''}'),
-                  trailing: Text(money(balance, w.currency),
-                      style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: balance < 0 ? AppColors.accentRed : AppColors.textPrimary))),
+                  // số dư dài không được chiếm hết chỗ của tên ví
+                  trailing: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(money(balance, w.currency),
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: balance < 0 ? AppColors.accentRed : AppColors.textPrimary))))),
               if (w.savings && w.target > 0)
                 Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

@@ -202,10 +202,16 @@ class _LedgerScreenState extends State<LedgerScreen> {
         Expanded(
             child: Text('${entries.length} giao dịch • ${p.currency}',
                 style: const TextStyle(fontWeight: FontWeight.w700))),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text('+${money(income, p.currency)}', style: const TextStyle(color: AppColors.primaryGreen)),
-          Text('−${money(expense, p.currency)}', style: const TextStyle(color: AppColors.accentRed)),
-        ]),
+        // số lớn thì thu nhỏ cho vừa, không cắt mất chữ số
+        Flexible(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('+${money(income, p.currency)}', style: const TextStyle(color: AppColors.primaryGreen))),
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('−${money(expense, p.currency)}', style: const TextStyle(color: AppColors.accentRed))),
+        ])),
       ])),
       const SizedBox(height: 8),
     ];
@@ -257,7 +263,10 @@ class _DayHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
       child: Row(children: [
         Expanded(child: Text(_weekday(day), style: const TextStyle(fontWeight: FontWeight.w700))),
-        Text(money(net, currency),
-            style: TextStyle(fontSize: 12, color: net >= 0 ? AppColors.primaryGreen : AppColors.accentRed)),
+        Flexible(
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(money(net, currency),
+                    style: TextStyle(fontSize: 12, color: net >= 0 ? AppColors.primaryGreen : AppColors.accentRed)))),
       ]));
 }

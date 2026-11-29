@@ -37,15 +37,27 @@ class _SmartSearchScreenState extends State<SmartSearchScreen> {
     'text': 'từ khóa',
   };
 
+  int _searchId = 0;
+
   Future<void> search(String q) async {
     if (q.trim().isEmpty) return;
     final p = context.read<FinanceProvider>();
-    setState(() => busy = true);
-    final remote = p.signedIn ? await AiRepository(p).search(q.trim()).orNullOnApiError() : null;
-    final (found, note) = remote == null ? _searchOnDevice(p, q) : _fromServer(p, remote);
-    if (!mounted) return;
+    final id = ++_searchId;
+    // hiện ngay kết quả trên máy, máy chủ chậm hay lỗi thì người dùng không phải chờ
+    final (found, note) = _searchOnDevice(p, q);
+    setState(() {
+      busy = p.signedIn;
+      results = found.take(100).toList();
+      info = note;
+    });
+    if (!p.signedIn) return;
+    final remote = await AiRepository(p).search(q.trim()).orNullOnApiError();
+    // đã gõ tìm cái khác thì bỏ kết quả cũ
+    if (!mounted || id != _searchId) return;
     setState(() {
       busy = false;
+      if (remote == null) return;
+      final (found, note) = _fromServer(p, remote);
       results = found.take(100).toList();
       info = note;
     });

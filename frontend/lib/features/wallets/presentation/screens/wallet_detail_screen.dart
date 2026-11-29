@@ -78,11 +78,12 @@ class _WalletDetailScreenState extends State<WalletDetailScreen> {
                   Expanded(
                       child:
                           Text('Số dư ban đầu ${money(w.opening, w.currency)}', style: const TextStyle(fontSize: 12))),
-                  TextButton.icon(
-                      key: const ValueKey('adjust-balance'),
-                      onPressed: () => showAdjustBalance(context, w),
-                      icon: const Icon(Icons.tune, size: 18),
-                      label: const Text('Điều chỉnh số dư')),
+                  Flexible(
+                      child: TextButton.icon(
+                          key: const ValueKey('adjust-balance'),
+                          onPressed: () => showAdjustBalance(context, w),
+                          icon: const Icon(Icons.tune, size: 18),
+                          label: const Text('Điều chỉnh số dư'))),
                 ]),
                 if (w.savings) ...[
                   const SizedBox(height: 14),

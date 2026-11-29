@@ -344,9 +344,13 @@ class _DebtOverviewState extends State<DebtOverview> {
                 : balance > 0
                     ? 'Cân bằng • bạn đang được nợ'
                     : 'Cân bằng • bạn đang nợ')),
-        Text(money(balance, p.currency),
-            style: TextStyle(
-                fontWeight: FontWeight.w700, color: balance >= 0 ? AppColors.primaryGreen : AppColors.accentRed)),
+        Flexible(
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(money(balance, p.currency),
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: balance >= 0 ? AppColors.primaryGreen : AppColors.accentRed)))),
       ])),
       const SizedBox(height: 16),
       SegmentedButton<bool>(segments: const [
