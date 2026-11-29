@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:finance_app/features/ai/domain/entities/ai_models.dart';
 import 'package:finance_app/features/ai/domain/services/local_assistant.dart';
@@ -6,6 +8,7 @@ import 'package:finance_app/features/ai/domain/services/insights.dart';
 import 'package:finance_app/features/ai/domain/services/quick_parser.dart';
 import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
+import 'package:finance_app/features/settings/data/services/excel_export.dart';
 
 void main() {
   _monthlyBills();
@@ -223,6 +226,19 @@ void main() {
     expect(p.convertedTotal('VND'), 3000000);
     expect(p.convert(3000000, 'VND', 'USD'), 120);
     expect(() => p.setRate('USD', 0), throwsArgumentError);
+    p.dispose();
+  });
+
+  test('Xuất Excel tạo tệp xlsx hợp lệ có 3 trang', () {
+    final p = FinanceProvider();
+    p.saveEntry(spend('e', 45000, 'food', now, note: 'Phở & <trà>'));
+    final bytes = ExcelExport.build(p);
+    final zip = ZipDecoder().decodeBytes(bytes);
+    final names = zip.files.map((f) => f.name).toSet();
+    expect(names, containsAll(['[Content_Types].xml', 'xl/workbook.xml', 'xl/worksheets/sheet3.xml']));
+    final sheet = utf8.decode(zip.findFile('xl/worksheets/sheet1.xml')!.content as List<int>);
+    expect(sheet, contains('Phở &amp; &lt;trà&gt;'));
+    expect(sheet, contains('<v>45000.0</v>'));
     p.dispose();
   });
 }

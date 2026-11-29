@@ -41,9 +41,7 @@ class PeriodReport {
         labels.add('${date.year}');
         date = DateTime(date.year + 1);
       } else {
-        labels.add(from.year == last.year
-            ? 'T${date.month}'
-            : '${date.month}/${date.year % 100}');
+        labels.add(from.year == last.year ? 'T${date.month}' : '${date.month}/${date.year % 100}');
         date = DateTime(date.year, date.month + 1);
       }
     }

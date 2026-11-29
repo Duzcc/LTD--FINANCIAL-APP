@@ -347,7 +347,7 @@ void main() {
 
     // Bảng 20: Tổng quan
     await tab(t, 'Tổng quan');
-    await t.tap(find.widgetWithText(Tab, 'Tổng quan'));
+    await t.tap(find.widgetWithText(Tab, 'Báo cáo'));
     await settle(t);
     expect(find.text(money(p.totalBalance('VND'), 'VND')), findsOneWidget);
     await shot(t, 'tong_quan');
