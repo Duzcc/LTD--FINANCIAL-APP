@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import calendar
+import re
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -10,6 +11,22 @@ from app.schemas.common import EXPENSE_KINDS, INCOME_KINDS
 from app.schemas.finance import FinanceSnapshot
 from app.services import anomaly, budget, forecaster
 from app.services.parser import get_parser
+
+DAY_PARTS = [("sáng", 5, 11), ("trưa", 11, 14), ("chiều", 14, 18), ("tối", 18, 23), ("khuya", 23, 5)]
+WEEKDAYS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]
+
+
+GENERAL_SPENDING = {"", "tat ca", "chi tieu", "chi", "tieu", "moi thu", "tong chi", "tong chi tieu"}
+
+
+def _vnd_text(x: float) -> str:
+    return f"{round(x):,}đ".replace(",", ".")
+
+
+def _thousand(x: float) -> int:
+    # số tiết kiệm là ước tính nên làm tròn nghìn cho dễ đọc
+    return int(round(x, -3))
+
 
 DEBT_OUT = {"lend": 1, "collect": -1}
 DEBT_IN = {"borrow": 1, "repay": -1}
@@ -87,6 +104,33 @@ TOOL_SPECS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "spending_habits",
+        "description": "Thói quen chi tiêu theo buổi trong ngày và thứ trong tuần (sáng/trưa/chiều/tối, ngày thường so với "
+        "cuối tuần), có thể lọc theo từ khóa hoặc danh mục. Trả về số liệu và các nhận xét đã tính sẵn.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Từ khóa hoặc tên danh mục, ví dụ 'cà phê' (tùy chọn)"},
+                "days": {"type": "integer", "description": "Số ngày gần nhất để xét, mặc định 90"},
+            },
+        },
+    },
+    {
+        "name": "simulate_saving",
+        "description": "Mô phỏng tiền tiết kiệm tiềm năng khi bớt một khoản chi (theo từ khóa như 'trà sữa' hoặc tên "
+        "danh mục): giảm theo phần trăm và giảm số lần mua mỗi tháng. Số liệu do hệ thống tính từ lịch sử 30 ngày; "
+        "đây là khoản tiềm năng, không phải tiền đã tiết kiệm.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Từ khóa khoản chi, ví dụ 'trà sữa', 'cà phê', 'Ăn uống'"},
+                "reduce_percent": {"type": "number", "description": "Mức giảm muốn thử, 1..90 (tùy chọn)"},
+                "target_times": {"type": "integer", "description": "Số lần mua mỗi tháng muốn giữ lại (tùy chọn)"},
+            },
+            "required": ["query"],
+        },
+    },
+    {
         "name": "propose_transaction",
         "description": "Đề xuất ghi một giao dịch từ mô tả tự nhiên (ví dụ 'ăn phở 45k sáng nay'). Người dùng sẽ xác nhận.",
         "input_schema": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
@@ -120,7 +164,7 @@ class FinanceToolkit:
         # tham số sai thì báo lại để AI tự sửa
         try:
             return handler(**(args or {}))
-        except TypeError as exc:
+        except (TypeError, ValueError) as exc:
             return {"error": f"Tham số không hợp lệ: {exc}"}
 
     def _local(self, d: datetime) -> datetime:
@@ -156,6 +200,7 @@ class FinanceToolkit:
     def get_overview(self) -> dict:
         ms, me = self._range("this_month")
         ls, le = self._range("last_month")
+        expense = self._sum(ms, me, EXPENSE_KINDS)
         return {
             "today": self.now.date().isoformat(),
             "currency": self.s.currency,
@@ -163,7 +208,10 @@ class FinanceToolkit:
             "total_balance": round(sum(w.balance for w in self.s.wallets)),
             "this_month": {
                 "income": round(self._sum(ms, me, INCOME_KINDS)),
-                "expense": round(self._sum(ms, me, EXPENSE_KINDS)),
+                "expense": round(expense),
+                # số đã chi thật, khác với mức nên chi của get_spending_allowance
+                "days_passed": self.now.day,
+                "daily_average_spent": round(expense / self.now.day),
             },
             "last_month": {
                 "income": round(self._sum(ls, le, INCOME_KINDS)),
@@ -345,6 +393,172 @@ class FinanceToolkit:
                 }
                 for s in r["suggestions"]
             ],
+        }
+
+    def spending_habits(self, query: str | None = None, days: int = 90) -> dict:
+        days = max(7, min(int(days or 90), 365))
+        since = self.now - timedelta(days=days)
+        word = re.compile(rf"\b{re.escape(fold(query).strip())}\b") if query and fold(query).strip() else None
+        txs = [
+            (self._local(t.date), t)
+            for t in self.s.transactions
+            if not t.excluded
+            and t.kind in EXPENSE_KINDS
+            and self._local(t.date) >= since
+            and (word is None or word.search(fold(f"{t.note} {self.names.get(t.categoryId or '', '')}")))
+        ]
+        if not txs:
+            return {"query": query, "count": 0, "note": "Chưa đủ giao dịch để nhận ra thói quen."}
+        total = sum(t.amount for _, t in txs)
+        notes: list[str] = []
+
+        # giao dịch nhập không kèm giờ đều nằm ở 00:00, khi đó không xét theo buổi
+        timed = [(d, t) for d, t in txs if (d.hour, d.minute) != (0, 0)]
+        by_part = []
+        if len(timed) >= len(txs) / 2:
+            slots = {}
+            for d, t in timed:
+                name = next(n for n, a, b in DAY_PARTS if a <= d.hour < b or (a > b and (d.hour >= a or d.hour < b)))
+                c, s, cats = slots.get(name, (0, 0.0, {}))
+                cats[t.categoryId] = cats.get(t.categoryId, 0.0) + t.amount
+                slots[name] = (c + 1, s + t.amount, cats)
+            timed_total = sum(t.amount for _, t in timed)
+            for name, _, _ in DAY_PARTS:
+                if name in slots:
+                    c, s, cats = slots[name]
+                    top = max(cats, key=cats.get)
+                    by_part.append(
+                        {
+                            "part": name,
+                            "count": c,
+                            "total": round(s),
+                            "share": round(s / timed_total, 3),
+                            "top_category": self.names.get(top or "", "Khác"),
+                        }
+                    )
+            peak = max(by_part, key=lambda x: x["total"])
+            notes.append(
+                f"Chi nhiều nhất vào buổi {peak['part']}: {peak['share'] * 100:.0f}% tổng chi, chủ yếu {peak['top_category']}."
+            )
+        else:
+            notes.append("Phần lớn giao dịch không ghi giờ nên chưa xét được theo buổi trong ngày.")
+
+        week = [0.0] * 7
+        for d, t in txs:
+            week[d.weekday()] += t.amount
+        # số lần mỗi thứ xuất hiện trong khoảng xét, để so trung bình mỗi ngày cho công bằng
+        seen = [0] * 7
+        day = since.date()
+        while day <= self.now.date():
+            seen[day.weekday()] += 1
+            day += timedelta(days=1)
+        by_weekday = [
+            {"weekday": WEEKDAYS[i], "total": round(week[i]), "per_day": round(week[i] / seen[i]) if seen[i] else 0}
+            for i in range(7)
+        ]
+        weekday_avg = sum(week[:5]) / max(1, sum(seen[:5]))
+        weekend_avg = sum(week[5:]) / max(1, sum(seen[5:]))
+        top_day = max(by_weekday, key=lambda x: x["per_day"])
+        notes.append(
+            f"Ngày chi nhiều nhất trong tuần: {top_day['weekday']} (trung bình {top_day['per_day']:,}đ/ngày).".replace(
+                ",", "."
+            )
+        )
+        if weekday_avg and weekend_avg > weekday_avg * 1.2:
+            notes.append(f"Cuối tuần chi gấp {weekend_avg / weekday_avg:.1f} lần ngày thường.".replace(".", ",", 1))
+        elif weekend_avg and weekday_avg > weekend_avg * 1.2:
+            notes.append(f"Ngày thường chi gấp {weekday_avg / weekend_avg:.1f} lần cuối tuần.".replace(".", ",", 1))
+        return {
+            "query": query,
+            "period_days": days,
+            "count": len(txs),
+            "total": round(total),
+            "highlights": notes,
+            "by_part_of_day": by_part,
+            "by_weekday": by_weekday,
+            "weekday_avg_per_day": round(weekday_avg),
+            "weekend_avg_per_day": round(weekend_avg),
+        }
+
+    def simulate_saving(
+        self, query: str = "", reduce_percent: float | None = None, target_times: int | None = None, days: int = 30
+    ) -> dict:
+        # mô hình nhỏ đôi khi gửi số dạng chuỗi như "20"
+        reduce_percent = float(reduce_percent) if reduce_percent not in (None, "") else None
+        target_times = int(float(target_times)) if target_times not in (None, "") else None
+        since = self.now - timedelta(days=days)
+        q = fold(query or "").strip()
+        # "giảm chi 20%" không nói khoản nào thì tính trên toàn bộ chi tiêu
+        general = q in GENERAL_SPENDING
+        # khớp cả từ để "phở" không dính "văn phòng"
+        word = re.compile(rf"\b{re.escape(q)}\b")
+        hits = [
+            t
+            for t in self.s.transactions
+            if not t.excluded
+            and t.kind in EXPENSE_KINDS
+            and self._local(t.date) >= since
+            and (general or word.search(fold(f"{t.note} {self.names.get(t.categoryId or '', '')}")))
+        ]
+        label = "tổng chi tiêu" if general else query
+        if not hits:
+            return {"query": label, "count": 0, "note": f"Không có khoản chi nào khớp '{label}' trong {days} ngày qua."}
+        total = sum(t.amount for t in hits)
+        times = len(hits)
+        avg = total / times
+        # quy về một tháng 30 ngày để các phương án so sánh được với nhau
+        scale = 30 / days
+        monthly, monthly_times = total * scale, times * scale
+        # chỉ đưa phương án người dùng hỏi, mô hình nhỏ dễ lấy nhầm số khi có nhiều phương án
+        if reduce_percent:
+            percents = [round(reduce_percent)]
+        elif target_times is None:
+            percents = [10, 20, 30]
+        else:
+            percents = []
+        by_percent = [
+            {
+                "reduce_percent": p,
+                "monthly_saving": _thousand(monthly * p / 100),
+                "new_monthly_spending": _thousand(monthly * (100 - p) / 100),
+            }
+            for p in percents
+            if 0 < p < 100
+        ]
+        by_frequency = None
+        only_percent = bool(reduce_percent and by_percent and target_times is None)
+        # bớt số lần chỉ có nghĩa với một khoản cụ thể; người dùng hỏi theo % thì không đưa thêm để khỏi lẫn
+        if not general and not only_percent:
+            keep = target_times if target_times is not None else int(monthly_times * 0.7)
+            keep = max(0, min(keep, round(monthly_times)))
+            by_frequency = {
+                "current_times_per_month": round(monthly_times, 1),
+                "suggested_times_per_month": keep,
+                "average_price": round(avg),
+                "monthly_saving": _thousand(max(0.0, monthly_times - keep) * avg),
+            }
+        summary = (
+            [
+                f"Giảm còn {by_frequency['suggested_times_per_month']} lần/tháng: tiết kiệm khoảng "
+                f"{_vnd_text(by_frequency['monthly_saving'])}/tháng"
+            ]
+            if by_frequency
+            else []
+        )
+        summary += [
+            f"Giảm {x['reduce_percent']}%: tiết kiệm khoảng {_vnd_text(x['monthly_saving'])}/tháng" for x in by_percent
+        ]
+        return {
+            "summary": summary,
+            "query": label,
+            "period_days": days,
+            "count": times,
+            "total_spent": round(total),
+            "average_price": round(avg),
+            "monthly_spending": round(monthly),
+            "by_frequency": by_frequency,
+            "by_percent": by_percent,
+            "note": "Đây là tiền tiết kiệm tiềm năng nếu thay đổi thói quen, chưa phải tiền đã tiết kiệm.",
         }
 
     def propose_transaction(self, text: str) -> dict:

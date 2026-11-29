@@ -14,37 +14,40 @@ class MainBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: const Border(
-          top: BorderSide(color: AppColors.divider, width: 1),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -3),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 60,
-          child: Row(
-            children: [
-              _buildNavItem(0, Icons.home_rounded, 'Tổng quan'),
-              _buildNavItem(1, Icons.receipt_long_rounded, 'Sổ giao dịch'),
-              _buildCenterButton(),
-              _buildNavItem(3, Icons.auto_awesome_outlined, 'Trợ lý AI', logo: true),
-              _buildNavItem(4, Icons.track_changes_rounded, 'Ngân sách'),
-              _buildNavItem(5, Icons.person_outline_rounded, 'Tài khoản'),
+    // thanh cao cố định, chữ phóng quá 1.5 lần sẽ tràn
+    return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.5,
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: const Border(
+              top: BorderSide(color: AppColors.divider, width: 1),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 10,
+                offset: const Offset(0, -3),
+              ),
             ],
           ),
-        ),
-      ),
-    );
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: 60,
+              child: Row(
+                children: [
+                  _buildNavItem(0, Icons.home_rounded, 'Tổng quan'),
+                  _buildNavItem(1, Icons.receipt_long_rounded, 'Sổ giao dịch'),
+                  _buildCenterButton(),
+                  _buildNavItem(3, Icons.auto_awesome_outlined, 'Trợ lý AI', logo: true),
+                  _buildNavItem(4, Icons.track_changes_rounded, 'Ngân sách'),
+                  _buildNavItem(5, Icons.person_outline_rounded, 'Tài khoản'),
+                ],
+              ),
+            ),
+          ),
+        ));
   }
 
   Widget _buildNavItem(int index, IconData icon, String label, {bool logo = false}) {

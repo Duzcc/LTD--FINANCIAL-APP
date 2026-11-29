@@ -93,7 +93,10 @@ def test_receipt_text_endpoint_detects_income(client):
 
 def test_receipt_scan_without_engines(client):
     r = client.post("/v1/receipts/scan", files={"image": ("r.jpg", b"\xff\xd8fake", "image/jpeg")})
-    assert r.status_code in (200, 501)
+    # có engine mà ảnh hỏng thì báo chụp lại, không báo nhầm là thiếu engine
+    from app.services.receipt import available_engines
+
+    assert r.status_code == (422 if available_engines() else 501)
 
 
 def test_chat_rules(client):

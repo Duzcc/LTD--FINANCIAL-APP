@@ -1,7 +1,4 @@
-import 'dart:convert';
-import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:finance_app/features/ai/domain/entities/ai_models.dart';
 import 'package:finance_app/features/ai/domain/services/local_assistant.dart';
 import 'package:finance_app/features/ai/domain/services/category_model.dart';
@@ -9,10 +6,9 @@ import 'package:finance_app/features/ai/domain/services/insights.dart';
 import 'package:finance_app/features/ai/domain/services/quick_parser.dart';
 import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
-import 'package:finance_app/features/security/data/services/app_lock.dart';
-import 'package:finance_app/features/settings/data/services/excel_export.dart';
 
 void main() {
+  _monthlyBills();
   final now = DateTime(2026, 10, 20, 10);
   MoneyEntry spend(String id, double amount, String category, DateTime date, {String note = ''}) => MoneyEntry(
       id: id, kind: EntryKind.expense, amount: amount, walletId: 'cash', categoryId: category, date: date, note: note);
@@ -229,37 +225,44 @@ void main() {
     expect(() => p.setRate('USD', 0), throwsArgumentError);
     p.dispose();
   });
+}
 
-  test('Xuất Excel tạo tệp xlsx hợp lệ có 3 trang', () {
+void _monthlyBills() {
+  MoneyEntry spend(String id, double amount, String category, DateTime date, {String note = ''}) => MoneyEntry(
+      id: id, kind: EntryKind.expense, amount: amount, walletId: 'cash', categoryId: category, date: date, note: note);
+  test('Tiền nhà đầu tháng không bị báo tăng đột biến hay chi lớn bất thường', () {
     final p = FinanceProvider();
-    p.saveEntry(spend('e', 45000, 'food', now, note: 'Phở & <trà>'));
-    final bytes = ExcelExport.build(p);
-    final zip = ZipDecoder().decodeBytes(bytes);
-    final names = zip.files.map((f) => f.name).toSet();
-    expect(names, containsAll(['[Content_Types].xml', 'xl/workbook.xml', 'xl/worksheets/sheet3.xml']));
-    final sheet = utf8.decode(zip.findFile('xl/worksheets/sheet1.xml')!.content as List<int>);
-    expect(sheet, contains('Phở &amp; &lt;trà&gt;'));
-    expect(sheet, contains('<v>45000.0</v>'));
+    for (var m = 7; m <= 10; m++) {
+      p.saveEntry(spend('rent$m', 6000000, 'house', DateTime(2026, m, 3), note: 'tiền nhà'));
+      for (var d = 1; d <= 28; d += 2) {
+        p.saveEntry(spend('f$m$d', 60000, 'food', DateTime(2026, m, d)));
+      }
+    }
+    final tips = FinanceInsights(p, now: DateTime(2026, 10, 4, 12)).all();
+    expect(tips.where((i) => i.title.contains('Nhà cửa tăng')), isEmpty);
+    expect(tips.where((i) => i.title.startsWith('Khoản chi lớn')), isEmpty);
     p.dispose();
   });
 
-  test('Khóa PIN: băm có muối, khóa tạm sau 5 lần sai', () async {
-    SharedPreferences.setMockInitialValues({});
-    final storage = await SharedPreferences.getInstance();
-    final lock = AppLock(storage: storage);
-    expect(lock.enabled, isFalse);
-    await lock.setPin('2468');
-    expect(storage.getString(AppLock.key), isNot(contains('2468')));
-    final again = AppLock(storage: storage);
-    expect(again.locked, isTrue);
-    for (var i = 0; i < 4; i++) {
-      expect(again.unlock('0000', now: now), contains('không đúng'));
+  test('Tỷ lệ tiết kiệm tính theo số chi dự kiến, không phải số đã chi đầu tháng', () {
+    final p = FinanceProvider();
+    for (var m = 7; m <= 9; m++) {
+      for (var d = 1; d <= 28; d++) {
+        p.saveEntry(spend('f$m$d', 500000, 'food', DateTime(2026, m, d)));
+      }
     }
-    expect(again.unlock('0000', now: now), contains('30 giây'));
-    expect(again.unlock('2468', now: now), contains('Thử lại'));
-    expect(again.unlock('2468', now: now.add(const Duration(seconds: 31))), isNull);
-    expect(again.locked, isFalse);
-    await again.disable();
-    expect(storage.containsKey(AppLock.key), isFalse);
+    p.saveEntry(MoneyEntry(
+        id: 'luong',
+        kind: EntryKind.income,
+        amount: 15000000,
+        walletId: 'cash',
+        categoryId: 'salary',
+        date: DateTime(2026, 10, 1, 9)));
+    p.saveEntry(spend('f101', 500000, 'food', DateTime(2026, 10, 1)));
+    final rate =
+        FinanceInsights(p, now: DateTime(2026, 10, 2, 12)).all().firstWhere((i) => i.title.startsWith('Tỷ lệ'));
+    expect(rate.title, isNot(contains('97%')));
+    expect(rate.level, isNot(InsightLevel.good), reason: 'chi khoảng 14 triệu/tháng trên 15 triệu thu nhập');
+    p.dispose();
   });
 }

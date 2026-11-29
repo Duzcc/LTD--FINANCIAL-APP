@@ -25,6 +25,17 @@ def _load_gray(data: bytes, color: bool = False):
     return ImageOps.autocontrast(img, cutoff=1)
 
 
+def flatten_light(img):
+    # chia cho nền đã làm mờ để xóa vùng đổ bóng, ngưỡng chung mới tách được chữ ở cả chỗ tối
+    import numpy as np
+    from PIL import Image, ImageFilter
+
+    small = img.resize((max(1, img.width // 8), max(1, img.height // 8))).filter(ImageFilter.MaxFilter(5))
+    bg = np.asarray(small.filter(ImageFilter.GaussianBlur(4)).resize(img.size, Image.BILINEAR), dtype=np.float32)
+    a = np.asarray(img, dtype=np.float32)
+    return Image.fromarray(np.clip(a / np.maximum(bg, 1) * 255, 0, 255).astype(np.uint8))
+
+
 def skew_angle(img) -> float:
     import numpy as np
     from PIL import Image
@@ -33,7 +44,7 @@ def skew_angle(img) -> float:
     arr = np.asarray(small, dtype=np.float32)
     ink = Image.fromarray(((arr < arr.mean() - 25) * 255).astype(np.uint8))
     best, best_score = 0.0, -1.0
-    for a in np.arange(-6, 6.01, 0.25):
+    for a in np.arange(-10, 10.01, 0.25):
         prof = np.asarray(ink.rotate(a, resample=Image.BILINEAR), dtype=np.float32).sum(axis=1)
         score = float(np.var(prof))
         if score > best_score:
@@ -125,23 +136,35 @@ class TesseractOcr:
         return bool(shutil.which("tesseract")) and all(find_spec(m) is not None for m in ("pytesseract", "PIL"))
 
     @staticmethod
-    def preprocess(data: bytes):
+    def _binary(img):
         import numpy as np
         from PIL import Image
 
-        img = deskew(_load_gray(data))
         a = np.asarray(img)
         hist = np.bincount(a.ravel(), minlength=256).astype(np.float64)
         w = np.cumsum(hist)
         mu = np.cumsum(hist * np.arange(256))
         between = (mu[-1] * w - mu * w[-1]) ** 2 / np.maximum(w * (w[-1] - w), 1)
-        t = int(np.argmax(between))
-        return Image.fromarray(((a > t) * 255).astype(np.uint8)), 0.0
+        return Image.fromarray(((a > int(np.argmax(between))) * 255).astype(np.uint8))
 
-    def recognize(self, data: bytes) -> list[str]:
+    def variants(self, data: bytes):
+        from PIL import Image
+
+        gray = _load_gray(data)
+        flat = flatten_light(gray)
+        # đo độ nghiêng trên ảnh đã xóa bóng, vùng tối không làm lệch phép đo
+        angle = skew_angle(flat)
+
+        def straight(img):
+            return img if abs(angle) <= 0.2 else img.rotate(angle, resample=Image.BICUBIC, expand=True, fillcolor=255)
+
+        yield self._binary(straight(gray))
+        yield self._binary(straight(flat))
+        yield straight(gray)
+
+    def _rows(self, img) -> list[str]:
         import pytesseract  # type: ignore
 
-        img, _ = self.preprocess(data)
         d = pytesseract.image_to_data(
             img, lang=self._langs(), config="--psm 4 --oem 1", output_type=pytesseract.Output.DICT
         )
@@ -159,6 +182,21 @@ class TesseractOcr:
             conf = sum(float(d["conf"][i]) for i in idx) / len(idx) / 100
             boxes.append(OcrBox(text, x0, y0, x1 - x0, y1 - y0, conf, 0.0))
         return group_rows(boxes, skew=0.0)
+
+    def recognize(self, data: bytes) -> list[str]:
+        from .parser import parse_receipt_text
+
+        # ảnh đẹp đọc ngay lần đầu; ảnh tối, đổ bóng thì thử cách khác và giữ bản đọc được tổng tiền chắc nhất
+        best, best_conf = [], -1.0
+        for img in self.variants(data):
+            rows = self._rows(img)
+            r = parse_receipt_text("\n".join(rows))
+            conf = r.confidence if r.total else 0.0
+            if conf > best_conf:
+                best, best_conf = rows, conf
+            if conf >= 0.8:
+                break
+        return best
 
 
 ENGINES: list[OcrEngine] = [AppleVisionOcr(), TesseractOcr()]

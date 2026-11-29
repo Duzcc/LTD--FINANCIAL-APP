@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import numpy as np
 
@@ -25,6 +25,10 @@ def _round_up(x: float, step: int = 50_000) -> float:
     return float(math.ceil(x / step) * step) if x > 0 else 0.0
 
 
+def _vnd(x: float) -> str:
+    return f"{round(x):,}đ".replace(",", ".")
+
+
 def _month_key(d: date) -> tuple[int, int]:
     return d.year, d.month
 
@@ -45,7 +49,9 @@ def recommend(
             y, m = y - 1, 12
         months.append((y, m))
     first = min((t.date.date() for t in transactions), default=now.date())
-    months = [mm for mm in months if mm >= _month_key(first)]
+    # bắt đầu ghi giữa tháng thì tháng đó thiếu dữ liệu, trung vị sẽ thấp hơn thực tế
+    first_full = _month_key(first) if first.day <= 7 else _month_key(first.replace(day=28) + timedelta(days=7))
+    months = [mm for mm in months if mm >= first_full]
 
     spend: dict[str, dict[tuple[int, int], float]] = {}
     income_by_month: dict[tuple[int, int], float] = {}
@@ -73,6 +79,9 @@ def recommend(
             continue
         med = float(np.median(series))
         base = max(med, float(np.percentile(series, 40)))
+        # chỉ chi lẻ tẻ vài tháng (như mua laptop một lần) thì không cần ngân sách tháng
+        if base <= 0:
+            continue
         label = global_label_for(c.id, c.name)
         group = "needs" if label in NEEDS else "wants"
         note = f"Trung vị {len(months)} tháng gần nhất"
@@ -98,11 +107,18 @@ def recommend(
             "income": round(monthly_income),
             "needs": round(needs),
             "wants": round(sum(s.amount for s in suggestions if s.group == "wants")),
-            "savings": round(monthly_income - total),
+            "savings": round(max(0.0, monthly_income - total)),
             "target": {
                 "needs": round(monthly_income * 0.5),
                 "wants": round(monthly_income * 0.3),
                 "savings": round(monthly_income * savings_rate),
             },
         }
+        if total > monthly_income:
+            # cắt hết phần mong muốn vẫn vượt: đừng hứa tiết kiệm, nói thẳng cho người dùng biết
+            plan["deficit"] = round(total - monthly_income)
+            plan["warning"] = (
+                f"Chi tiêu cần thiết đã vượt thu nhập khoảng {_vnd(total - monthly_income)}/tháng. "
+                "Nên giảm các khoản cố định (tiền nhà, hóa đơn) hoặc tăng thu nhập trước khi đặt mục tiêu tiết kiệm."
+            )
     return {"suggestions": suggestions, "total": round(total), "plan": plan, "months": len(months)}

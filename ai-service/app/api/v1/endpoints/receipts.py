@@ -98,6 +98,11 @@ async def scan(
             pass
     if ocr_result is not None:
         return _to_response(ocr_result, cats)
+    if receipt.available_engines():
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Không đọc được chữ trên ảnh. Hãy chụp lại thẳng, đủ sáng và thấy rõ dòng tổng tiền.",
+        )
     raise HTTPException(
         status.HTTP_501_NOT_IMPLEMENTED,
         "Máy chủ chưa có engine OCR (Apple Vision/Tesseract) hay mô hình thị giác. Hãy dùng nhận dạng chữ trên điện thoại.",

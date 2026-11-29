@@ -9,8 +9,6 @@ export 'package:finance_app/core/theme/app_colors.dart';
 String money(num value, [String unit = 'VND']) =>
     '${NumberFormat('#,##0.##', 'vi_VN').format(value)} ${unit == 'VND' ? '₫' : unit}';
 
-String secret(bool hidden, num value, [String unit = 'VND']) => hidden ? '••••••' : money(value, unit);
-
 String compactMoney(num value) {
   final v = value.abs();
   if (v >= 1e9) return '${NumberFormat('#,##0.#', 'vi_VN').format(value / 1e9)}tỷ';
@@ -195,7 +193,7 @@ class SectionTitle extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(children: [
         Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
-        if (action != null) TextButton(onPressed: onTap, child: Text(action!)),
+        if (action != null) Flexible(child: TextButton(onPressed: onTap, child: Text(action!))),
       ]));
 }
 

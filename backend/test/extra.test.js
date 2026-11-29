@@ -39,17 +39,19 @@ test('Refresh token xoay vòng và bị thu hồi khi đăng xuất', async () =
   assert.equal(r.status, 401);
 });
 
-test('Xác thực email bằng mã', async () => {
+test('Xác thực email bằng liên kết dùng một lần', async () => {
   let r = await auth(request(app).get('/api/auth/me'));
-  assert.equal(r.body.user.emailVerified, true, 'đã xác thực qua OTP khi đăng ký');
+  assert.equal(r.body.user.emailVerified, true, 'email đã xác minh khi đăng ký');
   await User.updateOne({ email: 'chi@test.vn' }, { emailVerified: false });
-  r = await auth(request(app).post('/api/auth/verify-email')).send({ code: '000000' });
-  assert.equal(r.status, 400);
-  r = await auth(request(app).post('/api/auth/resend-verification'));
-  const code = r.body.devCode;
-  r = await auth(request(app).post('/api/auth/verify-email')).send({ code });
+  r = await request(app).post('/api/auth/resend-verification').send({ email: 'chi@test.vn' });
   assert.equal(r.status, 200);
-  assert.equal(r.body.user.emailVerified, true);
+  const token = new URL(r.body.devLink).searchParams.get('token');
+  assert.equal((await request(app).get(`/api/auth/verify-email?token=${token}`)).status, 200);
+  r = await request(app).post('/api/auth/verify-email').type('form').send({ token });
+  assert.equal(r.status, 200);
+  assert.match(r.headers['content-type'], /text\/html/);
+  assert.match(r.text, /Email đã xác minh/);
+  assert.equal((await request(app).post('/api/auth/verify-email').send({ token })).status, 400);
 });
 
 test('Giao dịch định kỳ: CRUD, ràng buộc và xóa ví kèm dữ liệu', async () => {
@@ -161,25 +163,43 @@ test('Trợ lý AI: chế độ luật khi chưa cấu hình và gọi mô hình
   }
 });
 
-test('Gửi lại OTP: mã cũ hết hiệu lực, giới hạn số lần gửi', async () => {
-  const wait = config.otp.resendSeconds;
-  config.otp.resendSeconds = 0;
-  try {
-    const step = (await request(app).post('/api/auth/login').send({ email: 'chi@test.vn', password: 'Matkhau1' })).body;
-    const again = await request(app).post('/api/auth/resend-otp').send({ otpToken: step.otpToken });
-    assert.equal(again.status, 200);
-    assert.match(again.body.devCode, /^\d{6}$/);
-    if (again.body.devCode !== step.devCode) {
-      const old = await request(app).post('/api/auth/verify-otp').send({ otpToken: step.otpToken, code: step.devCode });
-      assert.equal(old.status, 400, 'mã cũ không dùng được nữa');
-    }
-    for (let i = 2; i < config.otp.maxSends; i += 1) {
-      assert.equal((await request(app).post('/api/auth/resend-otp').send({ otpToken: step.otpToken })).status, 200);
-    }
-    const r = await request(app).post('/api/auth/resend-otp').send({ otpToken: step.otpToken });
-    assert.equal(r.status, 429);
-    assert.equal(r.body.error.code, 'OTP_EXPIRED');
-  } finally {
-    config.otp.resendSeconds = wait;
-  }
+test('Không xóa được đối tượng đang có giao dịch, dữ liệu giữ nguyên', async () => {
+  // Ví riêng: test giao dịch định kỳ ở trên đã xóa ví cash.
+  let r = await auth(request(app).post('/api/wallets')).send({ id: 'w_person', name: 'Ví đối tượng', opening: 500000 });
+  assert.equal(r.status, 201);
+  r = await auth(request(app).post('/api/people')).send({ id: 'minh', name: 'Minh', group: 'Bạn bè' });
+  assert.equal(r.status, 201);
+  const person = r.body;
+  r = await auth(request(app).post('/api/transactions')).send({
+    id: 'lend_minh',
+    kind: 'lend',
+    amount: 200000,
+    walletId: 'w_person',
+    personId: 'minh',
+    note: 'Cho Minh mượn',
+    date: '2026-10-10T02:00:00Z',
+  });
+  assert.equal(r.status, 201);
+  const entry = r.body;
+  const balance = (await auth(request(app).get('/api/wallets/w_person'))).body.balance;
+  assert.equal(balance, 300000);
+
+  r = await auth(request(app).delete('/api/people/minh'));
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error.code, 'HAS_REFERENCES');
+
+  r = await auth(request(app).get('/api/people/minh'));
+  assert.equal(r.status, 200, 'đối tượng vẫn còn');
+  assert.deepEqual(r.body, person);
+  r = await auth(request(app).get('/api/transactions/lend_minh'));
+  assert.equal(r.status, 200, 'giao dịch vẫn còn');
+  assert.deepEqual(r.body, entry, 'giao dịch không bị thay đổi');
+  r = await auth(request(app).get('/api/transactions?personId=minh'));
+  assert.equal(r.body.total, 1);
+  assert.equal((await auth(request(app).get('/api/wallets/w_person'))).body.balance, balance);
+
+  // Hết giao dịch tham chiếu thì xóa được: 409 ở trên đúng là do ràng buộc.
+  assert.equal((await auth(request(app).delete('/api/transactions/lend_minh'))).status, 204);
+  assert.equal((await auth(request(app).delete('/api/people/minh'))).status, 204);
+  assert.equal((await auth(request(app).get('/api/people/minh'))).status, 404);
 });

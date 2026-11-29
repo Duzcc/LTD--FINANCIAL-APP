@@ -169,6 +169,8 @@ String cleanOcrNumbers(String line) {
   out = out.replaceAllMapped(RegExp(r'(\d)\s+([.,])\s*(\d{3})(?!\d)'), (m) => '${m[1]}${m[2]}${m[3]}');
   out = out.replaceAllMapped(RegExp(r'(\d)([.,])\s+(\d{3})(?!\d)'), (m) => '${m[1]}${m[2]}${m[3]}');
   out = out.replaceAllMapped(RegExp(r'(?<![\d.,])(\d{1,3}) (\d{3})(?![\d.,]| ?x)'), (m) => '${m[1]}.${m[2]}');
+  // chữ "đ" cuối số hay bị đọc thành 0 hoặc 6: "318.0006" là "318.000đ"
+  out = out.replaceAllMapped(RegExp(r'(?<![\d.,])(\d{1,3}(?:[.,]\d{3})+)\d(?![\d.,])'), (m) => m[1]!);
   return out;
 }
 
@@ -200,7 +202,8 @@ double _similarity(String a, String b) {
 bool _has(String f, List<String> keys, {bool fuzzy = false}) {
   if (keys.any(f.contains)) return true;
   if (!fuzzy) return false;
-  final words = f.split(RegExp(r'\s+'));
+  // bỏ dấu câu dính vào chữ, "thua:" vẫn phải khớp "tien thua"
+  final words = f.replaceAll(RegExp(r'[^\w\s]'), ' ').split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
   for (final k in keys) {
     final n = k.split(' ').length;
     if (k.length < 7) continue;
@@ -273,6 +276,8 @@ ParsedReceipt parseReceipt(String text) {
     if (vals.isEmpty && i + 1 < lines.length && !RegExp(r'[a-z]{3}').hasMatch(receiptKey(lines[i + 1]))) {
       vals = receiptAmounts(lines[i + 1]);
     }
+    // dòng tiêu đề bảng "Tên hàng SL Đ.Giá" gần giống "tiền hàng", không được coi là dòng tổng
+    if (vals.isEmpty && _has('$f ', _header)) continue;
     final exact = _has(f, _change) || _has(f, _cash) || _has(f, _subtotal);
     if (_has(f, _change, fuzzy: !exact)) {
       if (vals.isNotEmpty) change = vals.last;
@@ -289,17 +294,22 @@ ParsedReceipt parseReceipt(String text) {
       firstSummary = math.min(firstSummary, i);
       continue;
     }
-    if (_has(f, _notItem)) {
-      if (_has(f, _discount) && vals.isNotEmpty) discount = (discount ?? 0) + vals.last;
+    // OCR hay méo chữ "giảm giá" thành "giás gia", bỏ sót thì tổng bị tính trước giảm giá
+    if (_has(f, _notItem) || _has(f, _discount, fuzzy: true)) {
+      if (_has(f, _discount, fuzzy: true) && vals.isNotEmpty) discount = (discount ?? 0) + vals.last;
       if (i > 2) firstSummary = math.min(firstSummary, i);
       continue;
     }
-    for (final (key, rank) in _totalKeys) {
-      if (RegExp('(?<![a-z])${RegExp.escape(key)}(?![a-z])').hasMatch(f) && vals.isNotEmpty) {
-        candidates.add((rank, vals.last));
-        firstSummary = math.min(firstSummary, i);
-        break;
-      }
+    final ranks = [
+      for (final (key, rank) in _totalKeys)
+        if (RegExp('(?<![a-z])${RegExp.escape(key)}(?![a-z])').hasMatch(f)) rank,
+      // "rổng công" vẫn là "tổng cộng", không để nó rơi xuống hạng thấp chỉ vì khớp chữ "cong"
+      for (final (key, rank) in _totalKeys)
+        if (rank <= 1 && _has(f, [key], fuzzy: true)) rank,
+    ];
+    if (ranks.isNotEmpty && vals.isNotEmpty) {
+      candidates.add((ranks.reduce(math.min), vals.last));
+      firstSummary = math.min(firstSummary, i);
     }
   }
 
@@ -398,6 +408,10 @@ ParsedReceipt parseReceipt(String text) {
   final date = _parseDate(lines);
   if (date != null) confidence += 0.03;
   if (merchant != null) confidence += 0.02;
+  // chỉ một chỗ trên hóa đơn cho ra số này, không có gì đối chiếu thì để người dùng xem lại
+  // tổng tiền hàng và các dòng hàng là số trước giảm giá, chưa thấy số thực trả thì cũng chưa chắc
+  final paid = checks.contains('dòng TỔNG') || checks.contains('tiền khách đưa − tiền thừa');
+  if (checks.length < 2 || !paid) confidence = math.min(confidence, 0.75);
   return ParsedReceipt(
       kind: receiptKind(lines),
       merchant: merchant,

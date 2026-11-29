@@ -33,7 +33,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
         ? Future.value(null)
         : !force && repo.cachedInsights != null
             ? Future.value(repo.cachedInsights)
-            : repo.insights();
+            // gọi sau khung hình đầu: còn thay đổi chưa đồng bộ thì app đồng bộ trước và báo cập nhật giao diện
+            : Future(repo.insights);
   }
 
   void _applyBudget(FinanceProvider p, BudgetSuggestion s) {
@@ -177,11 +178,15 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       if (server.plan != null)
                         Padding(
                             padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                                'Thu nhập ~${money((server.plan!['income'] as num).toDouble(), p.currency)}/tháng • '
-                                'tiết kiệm dự kiến ${money((server.plan!['savings'] as num).toDouble(), p.currency)} '
-                                '(mục tiêu 20%: ${money(((server.plan!['target'] as Map)['savings'] as num).toDouble(), p.currency)})',
-                                style: const TextStyle(fontSize: 12))),
+                            // chi cần thiết đã vượt thu nhập thì hiện cảnh báo, không hiện số tiết kiệm
+                            child: server.plan!['warning'] != null
+                                ? Text('${server.plan!['warning']}',
+                                    style: const TextStyle(fontSize: 12, color: AppColors.accentRed))
+                                : Text(
+                                    'Thu nhập ~${money((server.plan!['income'] as num).toDouble(), p.currency)}/tháng • '
+                                    'tiết kiệm dự kiến ${money((server.plan!['savings'] as num).toDouble(), p.currency)} '
+                                    '(mục tiêu 20%: ${money(((server.plan!['target'] as Map)['savings'] as num).toDouble(), p.currency)})',
+                                    style: const TextStyle(fontSize: 12))),
                     ],
                     const SectionTitle('Điểm đáng chú ý'),
                     for (final i in items) InsightTile(insight: i),

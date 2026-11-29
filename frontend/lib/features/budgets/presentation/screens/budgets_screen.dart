@@ -324,7 +324,10 @@ class _BudgetTile extends StatelessWidget {
                   Text(b.walletId == null ? 'Tất cả ví ${b.currency}' : p.findWallet(b.walletId)?.name ?? '',
                       style: const TextStyle(fontSize: 12))
                 ])),
-                Text(money(b.amount, b.currency), style: const TextStyle(fontWeight: FontWeight.w600)),
+                Flexible(
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(money(b.amount, b.currency), style: const TextStyle(fontWeight: FontWeight.w600)))),
                 PopupMenuButton<String>(
                     tooltip: 'Tùy chọn',
                     onSelected: (v) async {

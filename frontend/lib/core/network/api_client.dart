@@ -43,8 +43,13 @@ class ApiClient {
     return u;
   }
 
-  Future<Map<String, dynamic>> send(String method, String baseUrl, String path, {Object? body, String? token}) async {
+  Future<Map<String, dynamic>> send(String method, String baseUrl, String path,
+      {Object? body, String? token, Duration? timeout}) async {
     final uri = Uri.parse('${normalize(baseUrl)}/api$path');
+    const localHosts = {'localhost', '127.0.0.1', '::1', '10.0.2.2'};
+    if (!kDebugMode && uri.scheme != 'https' && !localHosts.contains(uri.host.toLowerCase())) {
+      throw const ApiException(0, 'HTTPS_REQUIRED', 'Máy chủ phải sử dụng HTTPS để bảo vệ thông tin đăng nhập.');
+    }
     final request = http.Request(method, uri);
     request.headers['Accept'] = 'application/json';
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
@@ -55,7 +60,7 @@ class ApiClient {
     http.Response response;
     // gom lỗi mạng về ApiException cho màn hình dễ xử lý
     try {
-      response = await http.Response.fromStream(await _client.send(request).timeout(timeout));
+      response = await http.Response.fromStream(await _client.send(request).timeout(timeout ?? this.timeout));
     } on TimeoutException {
       throw const ApiException(0, 'TIMEOUT', 'Kết nối quá chậm. Vui lòng kiểm tra mạng và thử lại.');
     } on Exception {

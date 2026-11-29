@@ -1,23 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:finance_app/core/utils/dates.dart';
+import 'package:finance_app/features/finance/domain/entities/money_entry.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
 import 'package:finance_app/core/widgets/finance_ui.dart';
 import 'package:finance_app/features/transactions/presentation/widgets/entry_tile.dart';
 import 'package:finance_app/features/transactions/presentation/screens/add_transaction_screen.dart';
 
-enum LedgerSort { newest, oldest, amountDesc, amountAsc }
-
-const _sortLabels = {
-  LedgerSort.newest: 'Mới nhất',
-  LedgerSort.oldest: 'Cũ nhất',
-  LedgerSort.amountDesc: 'Số tiền giảm dần',
-  LedgerSort.amountAsc: 'Số tiền tăng dần',
-};
-
 class LedgerScreen extends StatefulWidget {
-  const LedgerScreen({super.key, this.initialCategoryId});
+  const LedgerScreen({super.key, this.initialCategoryId, this.allDates = false});
   final String? initialCategoryId;
+  final bool allDates;
   @override
   State<LedgerScreen> createState() => _LedgerScreenState();
 }
@@ -27,8 +20,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
   String query = '', walletId = '', personId = '';
   late String categoryId = widget.initialCategoryId ?? '';
   String type = 'all';
-  LedgerSort sort = LedgerSort.newest;
   DateTimeRange? range;
+  late bool allDates = widget.allDates;
   bool showFilters = false;
   final search = TextEditingController();
 
@@ -57,9 +50,21 @@ class _LedgerScreenState extends State<LedgerScreen> {
     }
     if (personId.isNotEmpty && p.personName(personId).isEmpty) personId = '';
     final q = query.trim().toLowerCase();
-    final entries = (range == null
-            ? p.inMonth(month, unit: p.currency)
-            : p.between(dateOnly(range!.start), dateOnly(range!.end).add(const Duration(days: 1)), unit: p.currency))
+    final selectedRange = range;
+    final Iterable<MoneyEntry> source;
+    if (selectedRange != null) {
+      final end = selectedRange.end;
+      source = p.between(
+        dateOnly(selectedRange.start),
+        DateTime(end.year, end.month, end.day + 1),
+        unit: p.currency,
+      );
+    } else if (allDates) {
+      source = p.entriesInCurrency(p.currency);
+    } else {
+      source = p.inMonth(month, unit: p.currency);
+    }
+    final entries = source
         .where((e) =>
             (walletId.isEmpty || e.walletId == walletId || e.destinationId == walletId) &&
             (categoryId.isEmpty || e.categoryId == categoryId) &&
@@ -74,15 +79,9 @@ class _LedgerScreenState extends State<LedgerScreen> {
                     .toLowerCase()
                     .contains(q)))
         .toList()
-      ..sort((a, b) => switch (sort) {
-            LedgerSort.newest => b.date.compareTo(a.date),
-            LedgerSort.oldest => a.date.compareTo(b.date),
-            LedgerSort.amountDesc => b.amount.compareTo(a.amount),
-            LedgerSort.amountAsc => a.amount.compareTo(b.amount),
-          });
+      ..sort((a, b) => b.date.compareTo(a.date));
     final income = entries.where((e) => e.kind.isIncome && !e.excluded).fold(0.0, (s, e) => s + e.amount);
     final expense = entries.where((e) => e.kind.isExpense && !e.excluded).fold(0.0, (s, e) => s + e.amount);
-    final byDate = sort == LedgerSort.newest || sort == LedgerSort.oldest;
     final dayNet = <DateTime, double>{};
     for (final e in entries) {
       if (e.excluded) continue;
@@ -94,16 +93,22 @@ class _LedgerScreenState extends State<LedgerScreen> {
       dayNet.update(dateOnly(e.date), (v) => v + signed, ifAbsent: () => signed);
     }
     final header = <Widget>[
-      if (range == null)
+      if (range == null && !allDates)
         MonthPicker(value: month, onChanged: (v) => setState(() => month = v))
       else
         Row(children: [
           const Icon(Icons.date_range, size: 18),
           const SizedBox(width: 8),
           Expanded(
-              child: Text('${dayLabel(range!.start)} – ${dayLabel(range!.end)}',
+              child: Text(range == null ? 'Tất cả thời gian' : '${dayLabel(range!.start)} – ${dayLabel(range!.end)}',
                   style: const TextStyle(fontWeight: FontWeight.w600))),
-          TextButton(onPressed: () => setState(() => range = null), child: const Text('Theo tháng')),
+          TextButton(
+            onPressed: () => setState(() {
+              range = null;
+              allDates = false;
+            }),
+            child: const Text('Theo tháng'),
+          ),
         ]),
       TextField(
           controller: search,
@@ -195,32 +200,23 @@ class _LedgerScreenState extends State<LedgerScreen> {
       Panel(
           child: Row(children: [
         Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${entries.length} giao dịch • ${p.currency}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          Text('Sắp xếp: ${_sortLabels[sort]}', style: const TextStyle(fontSize: 12)),
+            child: Text('${entries.length} giao dịch • ${p.currency}',
+                style: const TextStyle(fontWeight: FontWeight.w700))),
+        // số lớn thì thu nhỏ cho vừa, không cắt mất chữ số
+        Flexible(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('+${money(income, p.currency)}', style: const TextStyle(color: AppColors.primaryGreen))),
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('−${money(expense, p.currency)}', style: const TextStyle(color: AppColors.accentRed))),
         ])),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text('+${money(income, p.currency)}', style: const TextStyle(color: AppColors.primaryGreen)),
-          Text('−${money(expense, p.currency)}', style: const TextStyle(color: AppColors.accentRed)),
-        ]),
       ])),
       const SizedBox(height: 8),
     ];
     return FinancePage(
         title: 'Sổ giao dịch',
-        actions: [
-          PopupMenuButton<LedgerSort>(
-              tooltip: 'Sắp xếp',
-              icon: const Icon(Icons.sort),
-              initialValue: sort,
-              onSelected: (v) => setState(() => sort = v),
-              itemBuilder: (_) =>
-                  [for (final e in _sortLabels.entries) PopupMenuItem(value: e.key, child: Text(e.value))]),
-          IconButton(
-              tooltip: 'Thêm giao dịch',
-              onPressed: () => openPage(context, const AddTransactionScreen()),
-              icon: const Icon(Icons.add))
-        ],
         child: ListView.builder(
             padding: const EdgeInsets.all(16),
             itemCount: header.length + (entries.isEmpty ? 1 : entries.length),
@@ -238,7 +234,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
               final index = i - header.length;
               final e = entries[index];
               final day = dateOnly(e.date);
-              final startsDay = byDate && (index == 0 || dateOnly(entries[index - 1].date) != day);
+              final startsDay = index == 0 || dateOnly(entries[index - 1].date) != day;
               if (!startsDay) return EntryTile(e, key: ValueKey(e.id));
               return Column(key: ValueKey(e.id), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 _DayHeader(day: day, net: dayNet[day] ?? 0, currency: p.currency),
@@ -267,7 +263,10 @@ class _DayHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
       child: Row(children: [
         Expanded(child: Text(_weekday(day), style: const TextStyle(fontWeight: FontWeight.w700))),
-        Text(money(net, currency),
-            style: TextStyle(fontSize: 12, color: net >= 0 ? AppColors.primaryGreen : AppColors.accentRed)),
+        Flexible(
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(money(net, currency),
+                    style: TextStyle(fontSize: 12, color: net >= 0 ? AppColors.primaryGreen : AppColors.accentRed)))),
       ]));
 }

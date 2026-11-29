@@ -1,6 +1,7 @@
 # Chạy toàn bộ phía máy chủ: MongoDB + Backend (Node.js) + AI service (Python).
 #   cp .env.example .env && docker compose up -d --build
-#   docker compose --profile llm up -d      # thêm Ollama để trợ lý dùng mô hình mở chạy cục bộ
+#   docker compose --profile llm up -d      # thêm Ollama; đặt LLM_PROVIDER=ollama, LLM_BASE_URL=http://ollama:11434/v1
+#   docker compose exec ollama ollama pull qwen2.5:3b
 # Ứng dụng Flutter (frontend/) chạy trên điện thoại/máy ảo và trỏ tới http://<máy chủ>:3000
 services:
   mongo:
@@ -36,9 +37,12 @@ services:
       MONGODB_URI: mongodb://mongo:27017/finance_app
       JWT_SECRET: ${JWT_SECRET:?Đặt JWT_SECRET trong .env}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      PUBLIC_URL: ${PUBLIC_URL:-}
       AI_SERVICE_URL: http://ai-service:8000
       AI_SERVICE_KEY: ${AI_SERVICE_KEY}
       SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}

@@ -9,7 +9,6 @@ import 'package:finance_app/app/main_screen.dart';
 import 'package:finance_app/core/network/api_client.dart';
 import 'package:finance_app/core/widgets/finance_ui.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
-import 'package:finance_app/features/statistics/presentation/screens/statistics_screen.dart';
 import 'package:finance_app/features/transactions/presentation/screens/add_transaction_screen.dart';
 import 'package:finance_app/features/wallets/presentation/screens/wallet_detail_screen.dart';
 import 'package:finance_app/features/wallets/presentation/screens/wallets_screen.dart';
@@ -57,6 +56,12 @@ void main() {
 
   Future<void> tapText(WidgetTester t, String text) => tap(t, find.text(text));
 
+  // danh mục mới nằm cuối dải cuộn ngang, chọn qua "Xem tất cả" như người dùng
+  Future<void> pickCategory(WidgetTester t, String name) async {
+    await tapText(t, 'Xem tất cả');
+    await tapText(t, name);
+  }
+
   Future<void> type(WidgetTester t, Finder field, String text) async {
     await reveal(t, field);
     await t.enterText(field.last, text);
@@ -80,11 +85,12 @@ void main() {
     await settle(t);
   }
 
-  testWidgets('Các luồng trong báo cáo, thao tác trên giao diện', (t) async {
+  testWidgets('Các luồng ứng dụng còn lại, thao tác trên giao diện', (t) async {
     final p = FinanceProvider(storage: null, api: ApiClient());
     final signup = await p.register(name: 'Kiểm Thử Luồng', email: email, password: password);
-    expect(signup.devCode, isNotNull, reason: 'máy chủ thử nghiệm trả mã OTP');
-    await p.verifyOtp(signup, signup.devCode!);
+    final token = Uri.parse(signup['devLink'] as String).queryParameters['token']!;
+    await p.api.send('POST', p.serverUrl, '/auth/verify-email', body: {'token': token});
+    await p.signIn(email: email, password: password);
     expect(p.signedIn, isTrue);
 
     await t.pumpWidget(FinanceApp(finance: p, returning: true));
@@ -92,8 +98,8 @@ void main() {
     expect(find.byType(MainScreen), findsOneWidget);
 
     // Test flow 1 / Bảng 22–23: quản lý ví
-    await t.tap(find.widgetWithText(Tab, 'Ví'));
-    await settle(t);
+    await tap(t, find.byKey(const ValueKey('open-drawer')));
+    await tapText(t, 'Ví của tôi');
     await tap(t, find.widgetWithText(FilledButton, 'Thêm ví'));
     await tap(t, find.text('Lưu ví'));
     expect(find.text('Nhập tên ví'), findsOneWidget, reason: 'thiếu tên ví thì báo lỗi và không lưu');
@@ -147,8 +153,6 @@ void main() {
         reason: 'khoản điều chỉnh không tính vào báo cáo');
     expect(find.text('Số dư cuối mỗi tháng'), findsOneWidget);
     await back(t);
-    await t.tap(find.widgetWithText(Tab, 'Ví'));
-    await settle(t);
 
     await tap(t, find.widgetWithText(WalletCard, 'Heo đất'));
     await tap(t, find.byKey(const ValueKey('savings-deposit')));
@@ -160,7 +164,6 @@ void main() {
     await tapText(t, 'Lưu giao dịch');
     expect((p.balance(pig.id), p.balance(cash.id)), (100000.0, 200000.0), reason: 'nạp tiền từ Tiền mặt vào Heo đất');
     await back(t);
-    await t.tap(find.widgetWithText(Tab, 'Ví'));
     // thông báo vừa hiện che mất nút ở cuối danh sách
     for (final m in t.stateList<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))) {
       m.clearSnackBars();
@@ -178,6 +181,7 @@ void main() {
     expect(p.findWallet(temp.id), isNull, reason: 'xóa ví sau khi xác nhận');
     await settle(t);
     if (find.byType(WalletDetailScreen).evaluate().isNotEmpty) await back(t);
+    await back(t);
 
     // Test flow 2: quản lý danh mục
     await t.tap(find.byKey(const ValueKey('open-drawer')));
@@ -237,7 +241,7 @@ void main() {
     final amountText =
         t.widget<EditableText>(find.descendant(of: amountField, matching: find.byType(EditableText))).controller.text;
     expect(parseAmount(amountText), 70000, reason: 'nút cộng nhanh cộng dồn vào số tiền');
-    await tapText(t, 'Cà phê');
+    await pickCategory(t, 'Cà phê');
     await pickWallet('Ngân hàng ACB');
     await type(t, find.byKey(const ValueKey('transaction-note')), 'Cà phê sáng');
     await shot(t, 'them_chi_tieu');
@@ -313,7 +317,7 @@ void main() {
     // Luồng 2 / Bảng 32: ngân sách
     await openAdd();
     await type(t, find.byKey(const ValueKey('transaction-amount')), '120000');
-    await tapText(t, 'Cà phê');
+    await pickCategory(t, 'Cà phê');
     await pickWallet('Ngân hàng ACB');
     await tapText(t, 'Lưu giao dịch');
 
@@ -343,17 +347,10 @@ void main() {
 
     // Bảng 20: Tổng quan
     await tab(t, 'Tổng quan');
-    await t.tap(find.widgetWithText(Tab, 'Báo cáo'));
+    await t.tap(find.widgetWithText(Tab, 'Tổng quan'));
     await settle(t);
-    await tap(t, find.byTooltip('Ẩn số dư'));
-    expect(p.hideBalance, isTrue);
-    expect(find.text(money(p.totalBalance('VND'), 'VND')), findsNothing, reason: 'ẩn số dư thì che số tiền');
-    await shot(t, 'tong_quan_an_so_du');
-    await tap(t, find.byTooltip('Hiện số dư'));
-    await tapText(t, 'Xem báo cáo');
-    expect(find.byType(StatisticsScreen), findsOneWidget);
-    await shot(t, 'thong_ke');
-    await back(t);
+    expect(find.text(money(p.totalBalance('VND'), 'VND')), findsOneWidget);
+    await shot(t, 'tong_quan');
 
     // Bảng 34 + 2.5: đồng bộ và dữ liệu trên máy chủ thống nhất
     await tab(t, 'Tài khoản');
@@ -364,8 +361,7 @@ void main() {
     await shot(t, 'tai_khoan_dong_bo');
 
     final device2 = FinanceProvider(storage: null, api: ApiClient());
-    final login = await device2.signIn(email: email, password: password);
-    if (await device2.verifyOtp(login, login.devCode!)) await device2.resolveLogin(useAccount: true);
+    if (await device2.signIn(email: email, password: password)) await device2.resolveLogin(useAccount: true);
     expect(device2.wallets.map((w) => w.name).toSet(), {'Tiền mặt', 'Ngân hàng ACB', 'Heo đất'});
     expect(device2.balance(bank.id), p.balance(bank.id));
     expect((device2.balance(cash.id), device2.balance(pig.id)), (200000.0, 100000.0));
@@ -375,6 +371,7 @@ void main() {
     expect(device2.categories.any((c) => c.name == 'Cà phê'), isTrue);
     expect(device2.overallBudget(DateTime(DateTime.now().year, DateTime.now().month), income: false)?.amount, 3000000);
     await device2.signOut();
+    if (await p.signIn(email: email, password: password)) await p.resolveLogin(useAccount: true);
     await p.deleteAccount(password);
   });
 }

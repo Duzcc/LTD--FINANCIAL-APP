@@ -46,7 +46,7 @@ class _WalletListState extends State<WalletList> {
         Text(spendableOnly ? 'Tài sản có thể dùng ngay' : 'Tổng tài sản', style: const TextStyle(fontSize: 12)),
         for (final unit in units)
           if (p.wallets.any((w) => w.currency == unit))
-            Text(secret(p.hideBalance, p.totalBalance(unit, spendableOnly: spendableOnly), unit),
+            Text(money(p.totalBalance(unit, spendableOnly: spendableOnly), unit),
                 style: Theme.of(context).textTheme.headlineSmall),
         SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -99,10 +99,15 @@ class WalletCard extends StatelessWidget {
                   title: Text(w.name),
                   subtitle: Text(
                       '${w.savings ? 'Tiết kiệm' : 'Cơ bản'} • ${w.currency}${w.excluded ? ' • không tính vào tổng' : ''}'),
-                  trailing: Text(secret(p.hideBalance, balance, w.currency),
-                      style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: balance < 0 ? AppColors.accentRed : AppColors.textPrimary))),
+                  // số dư dài không được chiếm hết chỗ của tên ví
+                  trailing: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(money(balance, w.currency),
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: balance < 0 ? AppColors.accentRed : AppColors.textPrimary))))),
               if (w.savings && w.target > 0)
                 Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
