@@ -178,6 +178,9 @@ def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
         if not r["suggestions"]:
             return "Chưa đủ lịch sử chi tiêu (cần ít nhất một tháng trọn) để gợi ý ngân sách.", ["recommend_budgets"]
         lines = [f"• {s['category']}: {_vnd(s['amount'])}" for s in r["suggestions"]]
+        warning = (r["plan_50_30_20"] or {}).get("warning")
+        if warning:
+            lines.append(f"⚠️ {warning}")
         return "Gợi ý ngân sách tháng dựa trên lịch sử của bạn:\n" + "\n".join(lines), ["recommend_budgets"]
 
     if intent == "budget":

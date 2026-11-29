@@ -17,6 +17,8 @@ Tiền khách đưa 100.000
 Tiền thối lại 54.000''';
 
 void main() {
+  _garbledReceipts();
+  _currencyMisread();
   test('Phân loại hóa đơn thu hay chi', () {
     expect(parseReceipt(sample).kind, EntryKind.expense);
     expect(parseReceipt('SHOPEE\nHoàn tiền đơn hàng\nSố tiền 250.000').kind, EntryKind.income);
@@ -71,5 +73,41 @@ void main() {
       OcrLine('46.000', 500, 136, 80, 20, angle: 0),
     ]);
     expect(rows, ['Cảm ơn quý khách! Hẹn gặp lại', 'Tổng cộng:  154.000', 'Tiền thừa:  46.000']);
+  });
+}
+
+void _garbledReceipts() {
+  test('Ảnh mờ: đối chiếu nhiều nguồn để sửa tổng tiền đọc sai', () {
+    const text = '''BÁCH HÓA XANH
+Ngày bán: 28/09/2026 23:17
+Tên hàng SL Đ.Giá T.Tiên
+Sữa chua Vinamilk
+2 x 159.000 318,000
+Đậu hũ 1 29.000 29,000
+Cà chua 3 15.000 45 ,000
+Hành lá 2 159.000 318,000
+Cá basa phi lê 1 25.000 25,000
+Tôäg tiêh hàng: 735.008 VND
+Giam gia: 5.000 VND
+KHACH PHAI TRA: 730.600 VND
+Tiên khách đưa: 1.006.000 VND
+Tiéh thừa: 270.000 VND''';
+    final r = parseReceipt(text);
+    expect(r.total, 730000);
+    expect(r.items, hasLength(5));
+    expect(r.checks.length, greaterThanOrEqualTo(2));
+  });
+
+  test('Chỉ một dòng tổng, không có gì đối chiếu thì để người dùng xem lại', () {
+    final r = parseReceipt('QUÁN CƠM\nCơm sườn 45.000\nTỔNG CỘNG 45.000');
+    expect(r.total, 45000);
+    expect(r.confidence, lessThan(0.8));
+  });
+}
+
+void _currencyMisread() {
+  test('Chữ đ cuối số bị đọc thành chữ số', () {
+    expect(cleanOcrNumbers('Tổng thanh toán  318.0006'), 'Tổng thanh toán  318.000');
+    expect(cleanOcrNumbers('SĐT 0898396784'), 'SĐT 0898396784');
   });
 }

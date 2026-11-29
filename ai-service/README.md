@@ -34,7 +34,8 @@ make train          # sinh dữ liệu + huấn luyện + đánh giá -> artifac
 cp .env.example .env
 make dev            # http://localhost:8000
 make test
-python -m ml.evaluate_receipts --n 100   # đánh giá đọc hóa đơn (cần Tesseract hoặc macOS)
+python -m ml.evaluate_receipts --n 100   # đánh giá đọc hóa đơn (cần Tesseract hoặc macOS), thêm --hard cho ảnh chụp kém
+python -m ml.evaluate_analytics          # dự báo, bất thường, gợi ý ngân sách trên 7 kiểu người dùng
 ```
 
 Khi khởi động, nếu thiếu mô hình hoặc mô hình được huấn luyện bằng phiên bản thư viện khác, dịch vụ **tự huấn luyện lại**.
@@ -89,6 +90,29 @@ Kết quả với Qwen2.5 3B qua Ollama (máy Mac, 55 câu):
 
 Hai điều chỉnh giúp mô hình nhỏ đọc đúng số: đưa số tiền cho LLM dưới dạng chuỗi `18.000.000đ` thay vì số nguyên dài
 (số câu bị chặn vì số sai giảm từ 13 xuống 2), và mỗi kết quả mô phỏng có sẵn câu tóm tắt chỉ chứa phương án người dùng hỏi.
+
+### Đánh giá đọc hóa đơn
+
+60 hóa đơn mỗi loại. Ảnh `--hard` giả lập chụp điện thoại kém: nghiêng tới 7°, chụp xéo, thiếu sáng, đổ bóng, rung, nén JPEG mạnh.
+
+| Engine | Ảnh | Đúng tổng tiền | Đúng ngày | Sai mà vẫn tin cậy ≥ 0,8 |
+|---|---|---|---|---|
+| Apple Vision (iPhone, Mac) | thường | 100% | 100% | 0 |
+| Apple Vision | kém | 100% | 95% | 0 |
+| Tesseract (Docker trên Render) | thường | 100% | 95% | 0 |
+| Tesseract | kém | 73% | 65% | 0 |
+
+Tổng tiền được bỏ phiếu từ nhiều chỗ trên hóa đơn (dòng tổng, tiền khách đưa − tiền thừa, tổng tiền hàng − giảm giá,
+cộng các dòng hàng). Chỉ một chỗ cho ra số đó, hoặc chưa thấy số thực trả, thì độ tin cậy dưới 0,8 để app hỏi lại người dùng.
+Tesseract đọc ảnh theo ba cách (ngưỡng thường, xóa bóng rồi lấy ngưỡng, ảnh xám) và giữ bản chắc nhất.
+
+### Đánh giá phân tích và đề xuất
+
+`ml/evaluate_analytics.py` sinh 7 kiểu người dùng có đáp án biết trước (sinh viên, gia đình, thu nhập thất thường,
+người mới 25 ngày, có khoản mua lớn và bữa chi bất thường, chi vượt thu, gần như chưa có dữ liệu) và kiểm 68 điều:
+tổng chi khớp cộng tay, dự báo lệch ≤ 25% so với thực tế cả tháng, phát hiện đúng khoản bất thường và nhập trùng,
+không báo nhầm tiền nhà/học phí lặp lại hằng tháng, không gợi ý ngân sách 0đ hay bị khoản mua một lần kéo lệch,
+chưa đủ một tháng thì không gợi ý, chi cần thiết vượt thu nhập thì cảnh báo thay vì hứa tiết kiệm. Kết quả: 68/68.
 
 ## Cấu trúc
 

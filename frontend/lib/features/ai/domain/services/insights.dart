@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:finance_app/features/finance/domain/ledger_queries.dart';
 import 'package:finance_app/features/ai/domain/entities/ai_models.dart';
+import 'package:finance_app/features/finance/domain/entities/entities.dart';
 
 enum InsightLevel { good, info, warning, danger }
 
@@ -99,14 +100,15 @@ class FinanceInsights {
       if (current <= 0) continue;
       var sum = 0.0, n = 0;
       for (var i = 1; i <= 3; i++) {
-        final v = p.total(DateTime(now.year, now.month - i), income: false, categoryId: c.id);
-        if (v > 0) {
-          sum += v;
-          n++;
-        }
+        final start = DateTime(now.year, now.month - i);
+        if (p.total(start, income: false, categoryId: c.id) <= 0) continue;
+        // so với cùng số ngày đầu tháng trước: tiền nhà đóng ngày 3 không bị coi là "tăng 900%"
+        final day = math.min(now.day, DateTime(start.year, start.month + 1, 0).day);
+        sum += p.sumBetween(start, DateTime(start.year, start.month, day + 1), income: false, categoryId: c.id);
+        n++;
       }
       if (n == 0) continue;
-      final expected = sum / n * ratio;
+      final expected = sum / n;
       if (expected > 0 && current > expected * 1.5 && current - expected > 100000) {
         out.add(Insight(InsightLevel.warning, '${c.name} tăng ${((current / expected - 1) * 100).round()}%',
             'Từ đầu tháng bạn đã chi ${_m(current)} cho ${c.name}, trong khi cùng kỳ các tháng trước trung bình ${_m(expected)}.',
@@ -140,15 +142,22 @@ class FinanceInsights {
     if (recent.length >= 8) {
       final mean = recent.fold(0.0, (s, e) => s + e.amount) / recent.length;
       final sd = math.sqrt(recent.fold(0.0, (s, e) => s + math.pow(e.amount - mean, 2)) / recent.length);
-      for (final e
-          in recent.where((e) => e.date.isAfter(now.subtract(const Duration(days: 30))) && e.amount > mean + 3 * sd)) {
+      // tiền nhà, học phí lặp lại hằng tháng thì không phải khoản chi lớn bất thường
+      bool monthly(MoneyEntry e) => recent.any((o) {
+            final days = e.date.difference(o.date).inDays.abs();
+            final same = o.categoryId == e.categoryId || (o.note.isNotEmpty && o.note == e.note);
+            return o.id != e.id && same && days >= 20 && days <= 40 && (o.amount - e.amount).abs() <= .25 * e.amount;
+          });
+      for (final e in recent.where(
+          (e) => e.date.isAfter(now.subtract(const Duration(days: 30))) && e.amount > mean + 3 * sd && !monthly(e))) {
         out.add(Insight(InsightLevel.info, 'Khoản chi lớn: ${_m(e.amount)}',
             '${p.category(e.categoryId)?.name ?? e.kind.label}${e.note.isEmpty ? '' : ' – ${e.note}'} ngày ${e.date.day}/${e.date.month}, cao hơn nhiều so với mức thường ngày (${_m(mean)}).',
             categoryId: e.categoryId));
       }
     }
 
-    final income = p.total(now, income: true), expense = p.total(now, income: false);
+    // tính theo số chi dự kiến cả tháng: đầu tháng lương vừa về, tính theo số đã chi luôn ra gần 100%
+    final income = p.total(now, income: true), expense = math.max(f.projected, f.spent);
     if (income > 0) {
       final rate = (income - expense) / income;
       out.add(Insight(
@@ -157,12 +166,12 @@ class FinanceInsights {
               : rate >= 0
                   ? InsightLevel.info
                   : InsightLevel.danger,
-          'Tỷ lệ tiết kiệm tháng này: ${(rate * 100).round()}%',
+          'Tỷ lệ tiết kiệm dự kiến tháng này: ${(rate * 100).round()}%',
           rate >= .2
               ? 'Rất tốt! Bạn đang để dành hơn 20% thu nhập.'
               : rate >= 0
                   ? 'Mục tiêu phổ biến là để dành 20% thu nhập (quy tắc 50/30/20).'
-                  : 'Chi tiêu đang vượt thu nhập ${_m(expense - income)}.'));
+                  : 'Dự kiến chi vượt thu nhập ${_m(expense - income)}.'));
     }
     const order = [InsightLevel.danger, InsightLevel.warning, InsightLevel.info, InsightLevel.good];
     out.sort((a, b) => order.indexOf(a.level).compareTo(order.indexOf(b.level)));

@@ -92,3 +92,53 @@ def test_receipt_kind():
     assert parse_receipt_text("Bạn đã nhận 500.000đ từ NGUYEN VAN A").kind == "income"
     assert from_llm_json('{"kind": "income", "total": 500000}').kind == "income"
     assert from_llm_json('{"kind": "gift", "total": 500000}').kind == "expense"
+
+
+GARBLED = """BÁCH HÓA XANH
+Ngày bán: 28/09/2026 23:17
+Sô HĐ: 35504
+Tên hàng SL Đ.Giá T.Tiên
+Sữa chua Vinamilk
+2 x 159.000 318,000
+Đậu hũ 1 29.000 29,000
+Cà chua 3 15.000 45 ,000
+Hành lá 2 159.000 318,000
+Cá basa phi lê 1 25.000 25,000
+Tôäg tiêh hàng: 735.008 VND
+Giam gia: 5.000 VND
+KHACH PHAI TRA: 730.600 VND
+Tiên khách đưa: 1.006.000 VND
+Tiéh thừa: 270.000 VND"""
+
+
+def test_anh_mo_doi_chieu_nhieu_nguon_moi_chon_tong():
+    # OCR đọc 730.000 thành 730.600; tổng tiền hàng − giảm giá và cộng các dòng hàng phải sửa lại
+    r = parse_receipt_text(GARBLED)
+    assert r.total == 730_000 and len(r.items) == 5
+    assert {"tổng các dòng hàng", "tổng tiền hàng − giảm giá"} <= set(r.checks)
+
+
+def test_chi_mot_nguon_thi_khong_qua_chac():
+    r = parse_receipt_text("QUÁN CƠM\nCơm sườn 45.000\nTỔNG CỘNG 45.000")
+    assert r.total == 45_000 and r.confidence < 0.8
+
+
+def test_mat_dong_thanh_toan_thi_khong_qua_chac():
+    # OCR làm mất dòng giảm giá và tổng thanh toán, tổng tiền hàng chưa chắc là số thực trả
+    text = "CIRCLE K\nSữa tươi TH 1 55.000 55.000\nXúc xích Đức 2 89.000 178.000\nTổng tiền hàng: 233.000đ"
+    r = parse_receipt_text(text)
+    assert r.total == 233_000 and r.confidence < 0.8
+
+
+def test_tu_khoa_giam_gia_va_tong_cong_bi_meo():
+    text = (
+        "HIGHLANDS COFFEE\nPhin sữa đá 15.000 15.000\nBánh mì que 35.000 35.000\n"
+        "Tổng tiến hàng: 50.000đ\nGiÁs gia: 5.000đ\nrổng công: 45.000đ\nTiền thăa: 5.000đ"
+    )
+    assert parse_receipt_text(text).total == 45_000
+
+
+def test_chu_d_cuoi_so_bi_doc_thanh_chu_so():
+    assert clean_ocr_numbers("Tổng thanh toán  318.0006") == "Tổng thanh toán  318.000"
+    assert clean_ocr_numbers("Giảm gia:  10.0000") == "Giảm gia:  10.000"
+    assert clean_ocr_numbers("SĐT 0898396784") == "SĐT 0898396784"

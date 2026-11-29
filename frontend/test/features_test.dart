@@ -8,6 +8,7 @@ import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
 
 void main() {
+  _monthlyBills();
   final now = DateTime(2026, 10, 20, 10);
   MoneyEntry spend(String id, double amount, String category, DateTime date, {String note = ''}) => MoneyEntry(
       id: id, kind: EntryKind.expense, amount: amount, walletId: 'cash', categoryId: category, date: date, note: note);
@@ -222,6 +223,46 @@ void main() {
     expect(p.convertedTotal('VND'), 3000000);
     expect(p.convert(3000000, 'VND', 'USD'), 120);
     expect(() => p.setRate('USD', 0), throwsArgumentError);
+    p.dispose();
+  });
+}
+
+void _monthlyBills() {
+  MoneyEntry spend(String id, double amount, String category, DateTime date, {String note = ''}) => MoneyEntry(
+      id: id, kind: EntryKind.expense, amount: amount, walletId: 'cash', categoryId: category, date: date, note: note);
+  test('Tiền nhà đầu tháng không bị báo tăng đột biến hay chi lớn bất thường', () {
+    final p = FinanceProvider();
+    for (var m = 7; m <= 10; m++) {
+      p.saveEntry(spend('rent$m', 6000000, 'house', DateTime(2026, m, 3), note: 'tiền nhà'));
+      for (var d = 1; d <= 28; d += 2) {
+        p.saveEntry(spend('f$m$d', 60000, 'food', DateTime(2026, m, d)));
+      }
+    }
+    final tips = FinanceInsights(p, now: DateTime(2026, 10, 4, 12)).all();
+    expect(tips.where((i) => i.title.contains('Nhà cửa tăng')), isEmpty);
+    expect(tips.where((i) => i.title.startsWith('Khoản chi lớn')), isEmpty);
+    p.dispose();
+  });
+
+  test('Tỷ lệ tiết kiệm tính theo số chi dự kiến, không phải số đã chi đầu tháng', () {
+    final p = FinanceProvider();
+    for (var m = 7; m <= 9; m++) {
+      for (var d = 1; d <= 28; d++) {
+        p.saveEntry(spend('f$m$d', 500000, 'food', DateTime(2026, m, d)));
+      }
+    }
+    p.saveEntry(MoneyEntry(
+        id: 'luong',
+        kind: EntryKind.income,
+        amount: 15000000,
+        walletId: 'cash',
+        categoryId: 'salary',
+        date: DateTime(2026, 10, 1, 9)));
+    p.saveEntry(spend('f101', 500000, 'food', DateTime(2026, 10, 1)));
+    final rate =
+        FinanceInsights(p, now: DateTime(2026, 10, 2, 12)).all().firstWhere((i) => i.title.startsWith('Tỷ lệ'));
+    expect(rate.title, isNot(contains('97%')));
+    expect(rate.level, isNot(InsightLevel.good), reason: 'chi khoảng 14 triệu/tháng trên 15 triệu thu nhập');
     p.dispose();
   });
 }

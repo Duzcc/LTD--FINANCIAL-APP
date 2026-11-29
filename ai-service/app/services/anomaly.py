@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -46,6 +47,25 @@ def detect(
 
     priority = {"pattern": 0, "amount": 1, "duplicate": 2}
 
+    # tiền nhà, học phí, điện nước lặp lại mỗi tháng: lớn nhưng không bất thường
+    groups: dict[str, list[Transaction]] = {}
+    for t in expenses:
+        for key in (f"c:{t.categoryId}", f"n:{fold(t.note).strip()}" if t.note.strip() else ""):
+            if key:
+                groups.setdefault(key, []).append(t)
+    dates = {k: [t.date for t in v] for k, v in groups.items()}
+
+    def repeats_monthly(t: Transaction) -> bool:
+        for key in (f"c:{t.categoryId}", f"n:{fold(t.note).strip()}"):
+            for lo, hi in ((-40, -20), (20, 40)):
+                ds = dates.get(key, [])
+                i, j = bisect_left(ds, t.date + timedelta(days=lo)), bisect_right(ds, t.date + timedelta(days=hi))
+                if any(abs(o.amount - t.amount) <= 0.25 * max(o.amount, t.amount) for o in groups.get(key, [])[i:j]):
+                    return True
+        return False
+
+    monthly = {t.id for t in expenses if t.date >= since and repeats_monthly(t)}
+
     def add(t: Transaction, score: float, reason: str, kind: str) -> None:
         a = found.setdefault(t.id, Anomaly(t.id, 0.0, [], kind))
         a.score = max(a.score, round(float(min(1.0, score)), 3))
@@ -61,7 +81,7 @@ def detect(
         if len(items) < 6:
             continue
         for t in items:
-            if t.date < since:
+            if t.date < since or t.id in monthly:
                 continue
             others = np.log1p([o.amount for o in items if o.id != t.id])
             z = _robust_z(others, float(np.log1p(t.amount)))
@@ -75,7 +95,9 @@ def detect(
                     "amount",
                 )
 
-    if len(expenses) >= 40:
+    # dưới 2 tháng dữ liệu thì chưa biết thế nào là "hiếm gặp"
+    history_days = (now - expenses[0].date).days if expenses else 0
+    if len(expenses) >= 40 and history_days >= 60:
         cat_index = {c: i for i, c in enumerate(sorted(by_cat))}
         X = np.array(
             [
@@ -88,6 +110,8 @@ def detect(
         threshold = np.quantile(scores, 0.97)
         big = float(np.quantile([t.amount for t in expenses], 0.75))
         for t, s in zip(expenses, scores, strict=False):
+            if t.id in monthly:
+                continue
             if t.date >= since and s >= threshold and s > 0.6 and (t.date.hour < 5 or t.amount >= big):
                 hour = t.date.hour
                 reason = "Khoản chi có tổ hợp thời điểm/số tiền hiếm gặp"

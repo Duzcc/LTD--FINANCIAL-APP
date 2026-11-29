@@ -27,6 +27,7 @@ _TOTAL_KEYS: list[tuple[str, int]] = [
 _SUBTOTAL = ("tong tien hang", "tam tinh", "subtotal", "cong tien hang", "tien hang")
 _CASH = ("tien khach dua", "khach dua", "tien nhan", "khach tra", "cash", "tien mat")
 _CHANGE = ("tien thua", "tien thoi", "thoi lai", "tra lai khach", "tien tra lai", "change")
+_DISCOUNT = ("giam gia", "chiet khau", "khuyen mai", "discount")
 _NOT_ITEM = ("giam gia", "chiet khau", "discount", "vat", "thue", "khuyen mai", "phi dich vu", "service")
 _HEADER = ("ten hang", "don gia", "thanh tien", "t.tien", "d.gia", "sl ", "mat hang", "so luong")
 _NOT_MERCHANT = (
@@ -153,6 +154,8 @@ def clean_ocr_numbers(line: str) -> str:
     line = re.sub(r"(\d)\s+([.,])\s*(\d{3})(?!\d)", r"\1\2\3", line)
     line = re.sub(r"(\d)([.,])\s+(\d{3})(?!\d)", r"\1\2\3", line)
     line = re.sub(r"(?<![\d.,])(\d{1,3}) (\d{3})(?![\d.,]| ?x)", r"\1.\2", line)
+    # chữ "đ" cuối số hay bị đọc thành 0 hoặc 6: "318.0006" là "318.000đ"
+    line = re.sub(r"(?<![\d.,])(\d{1,3}(?:[.,]\d{3})+)\d(?![\d.,])", r"\1", line)
     return line
 
 
@@ -174,13 +177,14 @@ def _has(f: str, keys, fuzzy: bool = False) -> bool:
         return True
     if not fuzzy:
         return False
-    words = f.split()
+    # bỏ dấu câu dính vào chữ, "thua:" vẫn phải khớp "tien thua"
+    words = re.sub(r"[^\w\s]", " ", f).split()
     for k in keys:
         n = len(k.split())
         if len(k) < 7:
             continue
         for i in range(len(words) - n + 1):
-            if SequenceMatcher(None, " ".join(words[i : i + n]), k).ratio() >= 0.88:
+            if SequenceMatcher(None, " ".join(words[i : i + n]), k).ratio() >= 0.85:
                 return True
     return False
 
@@ -255,6 +259,9 @@ def parse_receipt_text(text: str) -> ReceiptResult:
         vals = amounts(ln)
         if not vals and i + 1 < len(lines) and not re.search(r"[a-z]{3}", _key(lines[i + 1])):
             vals = amounts(lines[i + 1])
+        # dòng tiêu đề bảng "Tên hàng SL Đ.Giá" gần giống "tiền hàng", không được coi là dòng tổng
+        if not vals and _has(f + " ", _HEADER):
+            continue
         exact = _has(f, _CHANGE) or _has(f, _CASH) or _has(f, _SUBTOTAL)
         fz = not exact
         if _has(f, _CHANGE, fuzzy=fz):
@@ -269,16 +276,18 @@ def parse_receipt_text(text: str) -> ReceiptResult:
             subtotal = vals[-1] if vals else subtotal
             first_summary = min(first_summary, i)
             continue
-        if _has(f, _NOT_ITEM):
-            if _has(f, ("giam gia", "chiet khau", "khuyen mai", "discount")) and vals:
+        # OCR hay méo chữ "giảm giá" thành "giás gia", bỏ sót thì tổng bị tính trước giảm giá
+        if _has(f, _NOT_ITEM) or _has(f, _DISCOUNT, fuzzy=True):
+            if _has(f, _DISCOUNT, fuzzy=True) and vals:
                 discount = (discount or 0) + vals[-1]
             first_summary = min(first_summary, i) if i > 2 else first_summary
             continue
-        for key, rank in _TOTAL_KEYS:
-            if re.search(rf"(?<![a-z]){re.escape(key)}(?![a-z])", f) and vals:
-                candidates.append((rank, i, vals[-1]))
-                first_summary = min(first_summary, i)
-                break
+        ranks = [rank for key, rank in _TOTAL_KEYS if re.search(rf"(?<![a-z]){re.escape(key)}(?![a-z])", f)]
+        # "rổng công" vẫn là "tổng cộng", không để nó rơi xuống hạng thấp chỉ vì khớp chữ "cong"
+        ranks += [rank for key, rank in _TOTAL_KEYS if rank <= 1 and _has(f, (key,), fuzzy=True)]
+        if ranks and vals:
+            candidates.append((min(ranks), i, vals[-1]))
+            first_summary = min(first_summary, i)
 
     header_end = next((i for i, ln in enumerate(lines[:first_summary]) if _has(_key(ln) + " ", _HEADER)), -1)
     start = header_end + 1 if header_end >= 0 else 0
@@ -356,5 +365,10 @@ def parse_receipt_text(text: str) -> ReceiptResult:
         confidence += 0.03
     if r.merchant:
         confidence += 0.02
+    # chỉ một chỗ trên hóa đơn cho ra số này, không có gì đối chiếu thì để người dùng xem lại
+    # tổng tiền hàng và các dòng hàng là số trước giảm giá, chưa thấy số thực trả thì cũng chưa chắc
+    paid = {"dòng TỔNG", "tiền khách đưa − tiền thừa"}
+    if len(r.checks) < 2 or not paid & set(r.checks):
+        confidence = min(confidence, 0.75)
     r.confidence = round(min(1.0, confidence), 2)
     return r
