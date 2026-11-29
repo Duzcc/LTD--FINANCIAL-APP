@@ -102,11 +102,12 @@ class ExcelExport {
       (
         'Ngân sách',
         [
-          ['Tháng', 'Danh mục', 'Loại', 'Ví', 'Tiền tệ', 'Mục tiêu', 'Đã dùng', 'Còn lại'],
+          ['Bắt đầu', 'Kết thúc', 'Danh mục', 'Loại', 'Ví', 'Tiền tệ', 'Mục tiêu', 'Đã dùng', 'Còn lại'],
           for (final b in p.budgets)
             [
-              DateFormat('MM/yyyy').format(b.month),
-              b.categoryId == null ? 'Tổng cả tháng' : p.category(b.categoryId)?.name ?? '',
+              d.format(b.periodStart),
+              d.format(b.periodEnd),
+              b.categoryId == null ? 'Tổng chi' : p.category(b.categoryId)?.name ?? '',
               p.budgetIncome(b) ? 'Thu nhập' : 'Chi tiêu',
               b.walletId == null ? 'Tất cả ví' : p.findWallet(b.walletId)?.name ?? '',
               b.currency,
