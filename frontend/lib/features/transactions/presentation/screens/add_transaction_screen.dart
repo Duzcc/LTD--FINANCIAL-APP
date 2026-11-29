@@ -144,6 +144,32 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     return value;
   }
 
+  List<String> overBudgets(FinanceProvider p, double value, MoneyWallet w) {
+    final old = widget.entry;
+    bool hit(MoneyBudget b, String? cat, String wallet, DateTime d) =>
+        p.budgetCoversDate(b, d) &&
+        (b.categoryId == null || b.categoryId == cat) &&
+        (b.walletId == null || b.walletId == wallet);
+    final out = <String>[];
+    for (final b in p.budgets) {
+      if (p.budgetIncome(b) || b.currency != w.currency || !hit(b, categoryId, w.id, date)) continue;
+      var spent = p.used(b) + value;
+      // Khi sửa thì số cũ đã nằm trong phần đã chi, phải trừ ra
+      if (old != null &&
+          old.kind.isExpense &&
+          !old.excluded &&
+          p.findWallet(old.walletId)?.currency == b.currency &&
+          hit(b, old.categoryId, old.walletId, old.date)) {
+        spent -= old.amount;
+      }
+      if (spent > b.amount + 1e-9) {
+        final name = b.categoryId == null ? 'mục tiêu chi tổng' : 'mục tiêu ${p.category(b.categoryId)?.name ?? ''}';
+        out.add('vượt $name ${money(spent - b.amount, b.currency)}');
+      }
+    }
+    return out;
+  }
+
   Future<void> save() async {
     if (saving || !form.currentState!.validate()) return;
     if (walletId == null) {
@@ -160,6 +186,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             title: 'Số tiền vượt số dư ví',
             content:
                 'Số dư hiện có của ví ${w.name} là ${money(left, w.currency)}. Sau giao dịch, ví sẽ âm ${money(value - left, w.currency)}. Bạn vẫn muốn lưu?',
+            confirm: 'Vẫn lưu');
+        if (!go || !mounted) return;
+      }
+    }
+    if (kind.isExpense && !(widget.entry?.excluded ?? false)) {
+      final over = overBudgets(p, value, w);
+      if (over.isNotEmpty) {
+        // Giao dịch đã xảy ra rồi nên chỉ cảnh báo, vẫn cho ghi lại
+        final go = await confirmAction(context,
+            title: 'Vượt ngân sách',
+            content: 'Giao dịch này làm ${over.join(', ')}. Bạn vẫn muốn lưu?',
             confirm: 'Vẫn lưu');
         if (!go || !mounted) return;
       }
