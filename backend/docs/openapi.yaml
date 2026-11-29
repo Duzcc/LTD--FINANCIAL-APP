@@ -99,6 +99,7 @@ paths:
     get:
       tags: [resources]
       summary: Danh sách tài nguyên (xem chi tiết bộ lọc giao dịch tại GET /api/transactions)
+      description: Ngân sách nhận month hoặc startDate/endDate; nếu không truyền sẽ dùng cả tháng.
       responses: { '200': { description: OK } }
     post: { tags: [resources], summary: Tạo mới, responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' } } }
   /api/{resource}/{id}:

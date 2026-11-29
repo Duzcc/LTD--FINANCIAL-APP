@@ -237,6 +237,67 @@ void main() {
     await p.flush();
     p.dispose();
   });
+  test('Tổng mục tiêu danh mục không vượt mục tiêu tháng và mục tiêu tháng không thấp hơn tổng', () {
+    final p = FinanceProvider();
+    p.saveBudget(MoneyBudget(id: 'food', categoryId: 'food', month: month, amount: 300));
+    p.saveBudget(MoneyBudget(id: 'house', categoryId: 'house', month: month, amount: 200));
+    expect(
+        () => p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: month, amount: 499)),
+        throwsArgumentError);
+    p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: month, amount: 500));
+    expect(
+        () => p.saveBudget(MoneyBudget(id: 'house', categoryId: 'house', month: month, amount: 201)),
+        throwsArgumentError);
+    expect(() => p.saveBudget(MoneyBudget(id: 'all', categoryId: null, month: month, amount: 499)),
+        throwsArgumentError);
+    p.deleteBudget('all');
+    p.saveBudget(MoneyBudget(id: 'house', categoryId: 'house', month: month, amount: 201));
+    p.dispose();
+  });
+  test('Ngân sách tính đúng kỳ ngày tùy chỉnh, bao gồm ngày cuối và chặn kỳ chồng lấn', () async {
+    final p = FinanceProvider();
+    final start = DateTime(2026, 10, 10);
+    final end = DateTime(2026, 11, 5);
+    p.saveBudget(
+        MoneyBudget(id: 'period', categoryId: 'food', month: month, amount: 1000, startDate: start, endDate: end));
+    p.saveEntry(entry('before', EntryKind.expense, 100, date: DateTime(2026, 10, 9)));
+    p.saveEntry(entry('start', EntryKind.expense, 200, date: start));
+    p.saveEntry(entry('end', EntryKind.expense, 300, date: end));
+    p.saveEntry(entry('after', EntryKind.expense, 400, date: DateTime(2026, 11, 6)));
+    expect(p.used(p.budgets.single), 500);
+    expect(p.budgets.single.toJson()['startDate'], '2026-10-10');
+    expect(p.budgets.single.toJson()['endDate'], '2026-11-05');
+    final restored = MoneyBudget.fromJson(p.budgets.single.toJson());
+    expect(restored.periodStart, start);
+    expect(restored.periodEnd, end);
+    expect(
+        () => p.saveBudget(MoneyBudget(
+            id: 'overlap',
+            categoryId: 'food',
+            month: month,
+            amount: 100,
+            walletId: 'cash',
+            startDate: DateTime(2026, 11, 1),
+            endDate: DateTime(2026, 11, 10))),
+        throwsArgumentError);
+    p.saveBudget(MoneyBudget(
+        id: 'next-period',
+        categoryId: 'food',
+        month: DateTime(2026, 11),
+        amount: 500,
+        startDate: DateTime(2026, 11, 6),
+        endDate: DateTime(2026, 11, 30)));
+    final legacy = MoneyBudget.fromJson({
+      'id': 'legacy',
+      'categoryId': 'food',
+      'month': '2026-10-01',
+      'amount': 100,
+    });
+    expect(legacy.periodStart, DateTime(2026, 10, 1));
+    expect(legacy.periodEnd, DateTime(2026, 10, 31));
+    await p.flush();
+    p.dispose();
+  });
 
   test('Chỉ cảnh báo khi chi tiêu của đúng ngân sách vừa vượt hạn mức', () async {
     SharedPreferences.setMockInitialValues({});

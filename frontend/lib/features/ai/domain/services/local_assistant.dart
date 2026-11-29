@@ -157,16 +157,14 @@ class LocalAssistant {
           '${fc.target == null ? '.' : fc.overBudget ? ', vượt mục tiêu ${_m(fc.target!)} khoảng ${_m(fc.projected - fc.target!)}. Hãy giảm khoảng ${_m((fc.projected - fc.target!) / (fc.daysLeft == 0 ? 1 : fc.daysLeft))}/ngày trong ${fc.daysLeft} ngày còn lại.' : ', trong mục tiêu ${_m(fc.target!)}.'}';
     }
     if (_has(f, ['ngan sach', 'muc tieu', 'han muc'])) {
-      final list = p.budgets
-          .where((b) => b.month.year == now.year && b.month.month == now.month && b.currency == p.currency)
-          .toList();
+      final list = p.budgets.where((b) => p.budgetCoversDate(b, now) && b.currency == p.currency).toList();
       if (list.isEmpty) {
-        return 'Bạn chưa đặt ngân sách cho tháng này. Vào mục Ngân sách để đặt mục tiêu tổng và theo từng danh mục.';
+        return 'Bạn chưa đặt ngân sách áp dụng hôm nay. Vào mục Ngân sách để đặt mục tiêu tổng và theo từng danh mục.';
       }
       return [
-        'Tình hình ngân sách tháng ${now.month}:',
+        'Tình hình ngân sách đang áp dụng:',
         for (final b in list)
-          '• ${b.categoryId == null ? (b.income ? 'Mục tiêu thu' : 'Tổng chi') : p.category(b.categoryId)?.name}: ${_m(p.used(b))} / ${_m(b.amount)}'
+          '• ${b.categoryId == null ? (b.income ? 'Mục tiêu thu' : 'Tổng chi') : p.category(b.categoryId)?.name} (${b.periodStart.day}/${b.periodStart.month}–${b.periodEnd.day}/${b.periodEnd.month}): ${_m(p.used(b))} / ${_m(b.amount)}'
               '${!p.budgetIncome(b) && p.used(b) > b.amount ? ' – đã vượt!' : ''}',
       ].join('\n');
     }

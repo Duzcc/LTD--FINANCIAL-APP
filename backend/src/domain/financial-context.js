@@ -3,6 +3,8 @@ const { isIncome, isExpense, isDebt } = require('./constants');
 
 const sum = (list) => list.reduce((s, e) => s + e.amount, 0);
 const round = (v) => Math.round(v);
+const dateKey = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 function financialContext(state, user, now = new Date()) {
   const cur = user.currency || 'VND';
@@ -27,7 +29,6 @@ function financialContext(state, user, now = new Date()) {
         .slice(0, 8),
     };
   });
-  const thisMonth = monthOf(0);
   return {
     today: now.toISOString().slice(0, 10),
     dayOfMonth: now.getDate(),
@@ -42,13 +43,15 @@ function financialContext(state, user, now = new Date()) {
     })),
     months,
     budgets: state.budgets
-      .filter((b) => L.sameMonth(L.monthValue(b.month), thisMonth))
+      .filter((b) => L.budgetCoversDate(b, now))
       .map((b) => ({
         category: b.categoryId
           ? L.byId(state.categories, b.categoryId)?.name
           : b.income
-            ? 'Mục tiêu thu cả tháng'
-            : 'Tổng chi cả tháng',
+            ? 'Mục tiêu thu'
+            : 'Tổng chi',
+        startDate: dateKey(L.budgetBounds(b).start),
+        endDate: dateKey(L.budgetBounds(b).end),
         limit: round(b.amount),
         used: round(L.used(state, b)),
       })),

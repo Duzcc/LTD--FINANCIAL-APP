@@ -84,12 +84,8 @@ class OverviewTab extends StatelessWidget {
       ..sort((a, b) => b.$2.compareTo(a.$2));
     final overall = p.overallBudget(now, income: false);
     final budgets = p.budgets
-        .where((b) =>
-            b.categoryId != null &&
-            !p.budgetIncome(b) &&
-            b.currency == p.currency &&
-            b.month.year == now.year &&
-            b.month.month == now.month)
+        .where(
+            (b) => b.categoryId != null && !p.budgetIncome(b) && b.currency == p.currency && p.budgetCoversDate(b, now))
         .toList();
     final due = dueDebts(p);
     return ListView(padding: const EdgeInsets.all(16), children: [
@@ -147,7 +143,7 @@ class OverviewTab extends StatelessWidget {
                 ])),
         ])),
       ],
-      SectionTitle('Ngân sách tháng này', action: 'Quản lý', onTap: () => openPage(context, const BudgetsScreen())),
+      SectionTitle('Ngân sách đang áp dụng', action: 'Quản lý', onTap: () => openPage(context, const BudgetsScreen())),
       Panel(
           child: overall == null && budgets.isEmpty
               ? Row(children: [

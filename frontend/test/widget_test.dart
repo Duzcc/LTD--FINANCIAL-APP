@@ -5,6 +5,7 @@ import 'package:finance_app/features/wallets/presentation/screens/wallets_screen
 import 'package:finance_app/app/splash_screen.dart';
 import 'package:finance_app/app/app.dart';
 import 'package:finance_app/core/theme/app_theme.dart';
+import 'package:finance_app/core/widgets/finance_ui.dart';
 import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
 import 'package:finance_app/app/main_screen.dart';
@@ -19,6 +20,108 @@ import 'package:finance_app/features/ai/presentation/screens/insights_screen.dar
 import 'package:finance_app/features/ai/presentation/screens/assistant_screen.dart';
 
 void main() {
+  testWidgets('Mục tiêu tháng tự hiển thị tổng mục tiêu danh mục khi chưa đặt', (tester) async {
+    final p = FinanceProvider();
+    final now = DateTime.now();
+    p.saveBudget(MoneyBudget(id: 'food-goal', categoryId: 'food', month: now, amount: 300000));
+    p.saveBudget(MoneyBudget(id: 'house-goal', categoryId: 'house', month: now, amount: 200000));
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: p, child: MaterialApp(theme: AppTheme.lightTheme, home: const BudgetsScreen())));
+    await tester.pumpAndSettle();
+    expect(find.text(money(500000, p.currency)), findsOneWidget);
+    expect(find.text('Tổng mục tiêu theo danh mục'), findsOneWidget);
+    p.saveBudget(MoneyBudget(id: 'monthly-goal', categoryId: null, month: now, amount: 600000));
+    await tester.pumpAndSettle();
+    expect(find.text(money(600000, p.currency)), findsOneWidget);
+    expect(find.text('Tổng mục tiêu theo danh mục'), findsNothing);
+    p.dispose();
+  });
+
+  testWidgets('Bộ lọc Ngân sách chỉ hiện và lọc theo ví', (tester) async {
+    final p = FinanceProvider();
+    p.saveWallet(const MoneyWallet(id: 'budget-wallet-a', name: 'Ví A', opening: 0));
+    p.saveWallet(const MoneyWallet(id: 'budget-wallet-b', name: 'Ví B', opening: 0));
+    final now = DateTime.now();
+    p.saveBudget(
+        MoneyBudget(id: 'food-goal', categoryId: 'food', month: now, amount: 100000, walletId: 'budget-wallet-a'));
+    p.saveBudget(
+        MoneyBudget(id: 'house-goal', categoryId: 'house', month: now, amount: 200000, walletId: 'budget-wallet-b'));
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: p, child: MaterialApp(theme: AppTheme.lightTheme, home: const BudgetsScreen())));
+    await tester.pumpAndSettle();
+    expect(find.text(money(300000, p.currency)), findsOneWidget);
+    await tester.tap(find.byTooltip('Bộ lọc'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ví'), findsOneWidget);
+    expect(find.text('Đối tượng'), findsNothing);
+    expect(find.text('Danh mục'), findsNothing);
+    expect(find.byKey(const ValueKey('budget-search')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('budget-wallet-filter--VND')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ví A').last);
+    await tester.pumpAndSettle();
+    expect(find.text(money(100000, p.currency)), findsWidgets);
+    expect(find.text(money(200000, p.currency)), findsNothing);
+    await tester.tap(find.text('Xóa bộ lọc').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('budget-search')), 'Ví B');
+    await tester.pumpAndSettle();
+    expect(find.text(money(300000, p.currency)), findsOneWidget);
+    expect(find.text(money(200000, p.currency)), findsWidgets);
+    expect(find.text(money(100000, p.currency)), findsNothing);
+    p.dispose();
+  });
+
+  testWidgets('Màn ngân sách chỉ hiển thị mục tiêu chi tiêu', (tester) async {
+    final p = FinanceProvider();
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: p, child: MaterialApp(theme: AppTheme.lightTheme, home: const BudgetsScreen())));
+    await tester.pumpAndSettle();
+    expect(find.text('Thu nhập'), findsNothing);
+    expect(find.text('MỤC TIÊU CHI THÁNG NÀY'), findsOneWidget);
+    expect(find.text('MỤC TIÊU THU THÁNG NÀY'), findsNothing);
+    expect(find.text('Chưa đặt mục tiêu'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Đúng kế hoạch'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Đúng kế hoạch'), findsOneWidget);
+    expect(find.text('Sắp chạm hạn mức (≥ 80%)'), findsOneWidget);
+    expect(find.text('Vượt kế hoạch'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    p.dispose();
+  });
+
+  testWidgets('Bộ chọn khoảng thời gian chỉ có trong form tạo mục tiêu', (tester) async {
+    final p = FinanceProvider();
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: p, child: MaterialApp(theme: AppTheme.lightTheme, home: const BudgetsScreen())));
+    await tester.pumpAndSettle();
+    expect(find.text('Khoảng thời gian'), findsNothing);
+    await tester.ensureVisible(find.text('Tạo mục tiêu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tạo mục tiêu'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tạo mục tiêu'), findsOneWidget);
+    expect(find.text('Khoảng thời gian'), findsWidgets);
+    await tester.tap(find.text('Khoảng thời gian').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(DateRangePickerDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    p.dispose();
+  });
+
+  testWidgets('Tạo mục tiêu có bộ chọn khoảng thời gian', (tester) async {
+    final p = FinanceProvider();
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: p,
+        child: MaterialApp(theme: AppTheme.lightTheme, home: BudgetEditor(month: DateTime(2026, 10), income: false))));
+    await tester.pumpAndSettle();
+    expect(find.text('Khoảng thời gian'), findsWidgets);
+    await tester.tap(find.text('Khoảng thời gian').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(DateRangePickerDialog), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    p.dispose();
+  });
+
   testWidgets('Màn đăng nhập không còn chức năng bắt đầu không cần tài khoản', (tester) async {
     await tester.pumpWidget(const FinanceApp());
     await tester.pumpAndSettle();

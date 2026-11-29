@@ -36,34 +36,39 @@ class SpendingCoach {
       if (income > 0) limit = income * .8;
     }
     if (limit == null) return null;
-    final daysLeft = DateTime(now.year, now.month + 1, 0).day - now.day + 1;
+    final start = budget?.periodStart ?? DateTime(now.year, now.month);
+    final end = budget?.periodEnd ?? DateTime(now.year, now.month + 1, 0);
+    final daysLeft = end.difference(_today).inDays + 1;
     final spentToday = p.sumBetween(_today, _today.add(const Duration(days: 1)), income: false);
-    final before = p.sumBetween(DateTime(now.year, now.month), _today, income: false);
-    final daily = ((limit - before).clamp(0, double.infinity) / daysLeft).roundToDouble();
+    final before = p.sumBetween(start, _today, income: false);
+    final daily = ((limit - before).clamp(0, double.infinity) / (daysLeft > 0 ? daysLeft : 1)).roundToDouble();
     return SpendingAllowance(
         limit: limit, fromBudget: budget != null, daily: daily, spentToday: spentToday, daysLeft: daysLeft);
   }
 
   String allowanceText() {
     final a = allowance();
+    final budget = p.overallBudget(now, income: false);
     if (a == null) {
       return 'Mình chưa có ngân sách tổng hay thu nhập tháng này để tính mức chi mỗi ngày. '
           'Hãy đặt ngân sách tổng tháng ở mục Ngân sách nhé.';
     }
     return [
       'Theo ${a.fromBudget ? 'ngân sách tổng' : 'thu nhập sau khi để dành 20%'} (${_m(a.limit)}), '
-          'từ nay đến cuối tháng bạn nên chi tối đa ${_m(a.daily)}/ngày.',
+          'từ nay ${budget == null ? 'đến cuối tháng' : 'đến hết kỳ ${budget.periodEnd.day}/${budget.periodEnd.month}'} bạn nên chi tối đa ${_m(a.daily)}/ngày.',
       'Hôm nay đã chi ${_m(a.spentToday)}, ${a.leftToday >= 0 ? 'còn ${_m(a.leftToday)}' : 'vượt ${_m(-a.leftToday)}'}.',
       for (final line in _tightBudgets()) '• $line',
     ].join('\n');
   }
 
   List<String> _tightBudgets() {
-    final progress = now.day / DateTime(now.year, now.month + 1, 0).day;
     final out = <String>[];
     for (final b in p.budgets) {
-      if (b.categoryId == null || b.month.year != now.year || b.month.month != now.month || p.budgetIncome(b)) continue;
+      if (b.categoryId == null || !p.budgetCoversDate(b, now) || p.budgetIncome(b)) continue;
       final used = p.used(b);
+      final elapsed = _today.difference(b.periodStart).inDays + 1;
+      final days = b.periodEnd.difference(b.periodStart).inDays + 1;
+      final progress = elapsed / days;
       final name = p.category(b.categoryId)?.name ?? 'Danh mục';
       if (used > b.amount) {
         out.add('$name đã vượt ngân sách ${_m(used - b.amount)}');
@@ -77,7 +82,7 @@ class SpendingCoach {
   List<String> budgetWarnings(Set<String> categoryIds) {
     final out = <String>[];
     for (final b in p.budgets) {
-      if (b.month.year != now.year || b.month.month != now.month || p.budgetIncome(b) || b.amount <= 0) continue;
+      if (!p.budgetCoversDate(b, now) || p.budgetIncome(b) || b.amount <= 0) continue;
       if (b.categoryId != null && !categoryIds.contains(b.categoryId)) continue;
       final used = p.used(b);
       final name = b.categoryId == null ? 'Tổng chi' : p.category(b.categoryId)?.name ?? 'Danh mục';

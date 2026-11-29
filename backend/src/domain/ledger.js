@@ -223,6 +223,26 @@ function monthValue(v) {
 }
 const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
 
+function budgetBounds(b) {
+  const month = monthValue(b.month);
+  return {
+    start: dayStart(b.startDate ? new Date(b.startDate) : month),
+    end: dayStart(b.endDate ? new Date(b.endDate) : monthEnd(month)),
+  };
+}
+
+function budgetCoversDate(b, value) {
+  const day = dayStart(value);
+  const { start, end } = budgetBounds(b);
+  return day >= start && day <= end;
+}
+
+function budgetOverlapsMonth(b, value) {
+  const month = monthStart(value);
+  const { start, end } = budgetBounds(b);
+  return start <= monthEnd(month) && end >= month;
+}
+
 const FREQUENCIES = ['daily', 'weekly', 'monthly', 'yearly'];
 function validateRecurring(state, input, id) {
   const base = validateEntry(state, { ...input, date: input.startDate }, id, { checkDebt: false });
@@ -249,17 +269,25 @@ function validateRecurring(state, input, id) {
 
 function validateBudget(state, input, id) {
   const month = monthValue(input.month);
+  const startDate = date(input.startDate, 'Ngày bắt đầu');
+  const endDate = date(input.endDate, 'Ngày kết thúc');
+  if ((startDate == null) !== (endDate == null)) {
+    throw badRequest('Vui lòng chọn đủ ngày bắt đầu và ngày kết thúc.');
+  }
+  const start = startDate ? dayStart(startDate) : monthStart(month);
+  const end = endDate ? dayStart(endDate) : dayStart(monthEnd(month));
+  if (end < start) throw badRequest('Ngày kết thúc phải sau ngày bắt đầu.');
   const b = {
     id,
     amount: num(input.amount, 'Số tiền ngân sách'),
-    month: monthStart(month),
+    month: monthStart(start),
+    startDate: start,
+    endDate: end,
     categoryId: optStr(input.categoryId),
     walletId: optStr(input.walletId),
     currency: str(input.currency || 'VND').toUpperCase(),
     income: bool(input.income),
   };
-  b.startDate = b.month;
-  b.endDate = monthEnd(b.month);
   if (b.amount <= 0) throw badRequest('Nhập số tiền ngân sách lớn hơn 0.');
   if (b.categoryId) {
     const c = byId(state.categories, b.categoryId);
@@ -271,23 +299,51 @@ function validateBudget(state, input, id) {
     if (!w) throw badRequest('Ví không tồn tại.');
     if (w.currency !== b.currency) throw badRequest('Tiền tệ không khớp với ví.');
   }
-  const overlap = state.budgets.some(
-    (v) =>
-      v.id !== id &&
-      v.categoryId === b.categoryId &&
-      v.income === b.income &&
-      v.currency === b.currency &&
-      sameMonth(monthValue(v.month), b.month) &&
-      (v.walletId === b.walletId || v.walletId == null || b.walletId == null),
-  );
-  if (overlap) throw conflict('Ngân sách cho danh mục và ví trong tháng này đã tồn tại.', 'DUPLICATE_BUDGET');
+  const overlap = state.budgets.some((v) => {
+    if (
+      v.id === id ||
+      v.categoryId !== b.categoryId ||
+      v.income !== b.income ||
+      v.currency !== b.currency ||
+      (v.walletId !== b.walletId && v.walletId != null && b.walletId != null)
+    ) {
+      return false;
+    }
+    const bounds = budgetBounds(v);
+    return start <= bounds.end && bounds.start <= end;
+  });
+  if (overlap) throw conflict('Ngân sách cho danh mục và ví trong khoảng thời gian này đã tồn tại.', 'DUPLICATE_BUDGET');
+  const samePeriod = (v) => {
+    if (
+      v.id === id ||
+      v.income !== b.income ||
+      v.currency !== b.currency
+    ) {
+      return false;
+    }
+    const bounds = budgetBounds(v);
+    return bounds.start.getTime() === start.getTime() && bounds.end.getTime() === end.getTime();
+  };
+  const categoryTotal = state.budgets
+    .filter((v) => v.categoryId != null && samePeriod(v))
+    .reduce((total, v) => total + v.amount, 0);
+  if (b.categoryId == null && categoryTotal > b.amount) {
+    throw conflict('Mục tiêu tháng không được thấp hơn tổng mục tiêu danh mục.', 'BUDGET_LIMIT_EXCEEDED');
+  }
+  if (
+    b.categoryId != null &&
+    state.budgets.some((v) => v.categoryId == null && samePeriod(v) && categoryTotal + b.amount > v.amount)
+  ) {
+    throw conflict('Tổng mục tiêu danh mục không được vượt quá mục tiêu tháng.', 'BUDGET_LIMIT_EXCEEDED');
+  }
   return b;
 }
 
 function used(state, b) {
-  const m = monthValue(b.month);
+  const { start, end } = budgetBounds(b);
+  const endExclusive = new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1);
   return state.entries
-    .filter((e) => !e.excluded && sameMonth(new Date(e.date), m))
+    .filter((e) => !e.excluded && new Date(e.date) >= start && new Date(e.date) < endExclusive)
     .filter((e) => (b.income ? isIncome(e.kind) : isExpense(e.kind)))
     .filter((e) => !b.categoryId || e.categoryId === b.categoryId)
     .filter((e) => (b.walletId ? e.walletId === b.walletId : true))
@@ -318,4 +374,7 @@ module.exports = {
   date,
   monthValue,
   monthKey,
+  budgetBounds,
+  budgetCoversDate,
+  budgetOverlapsMonth,
 };
