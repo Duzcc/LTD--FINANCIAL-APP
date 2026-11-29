@@ -309,11 +309,12 @@ def test_xu_huong_co_bang_so_sanh_danh_gia_du_doan():
     assert t["compare"] and t["assess"] and t["predict"]
     last = kit.get_category_spending("last_month")
     assert t["months"][-2]["expense"] == last["total"]
-    report = next(a["data"] for a in kit.actions if a["type"] == "show_report")
-    assert report["labels"] == ["T8", "T9", "T10"]
-    assert len(report["income"]) == len(report["expense"]) == 3
+    report = next(a["data"] for a in kit.actions if a["data"]["key"] == "trend")
+    chart = report["chart"]
+    assert chart["labels"] == ["T8", "T9", "T10"]
+    expense = next(x["values"] for x in chart["series"] if x["name"] == "Chi")
     total = next(r for r in report["rows"] if r[0] == "Tổng chi")
-    assert total[1:4] == report["expense"]
+    assert total[1:4] == expense
     text, used = rules.answer("phân tích xu hướng chi tiêu", FinanceToolkit(snap()))
     assert used == ["spending_trend"] and "So sánh:" in text and "Dự đoán:" in text
 
@@ -360,3 +361,33 @@ async def test_ngoai_pham_vi_khong_goi_llm(monkeypatch):
 
 def test_chu_den_sau_so_khong_phai_don_vi_tien():
     assert money_in("T10/2026 đến hôm nay đã chi 6.702.000đ") == [6702000.0]
+
+
+def test_bieu_do_theo_tung_cong_cu():
+    kit = FinanceToolkit(snap())
+    c = kit.get_category_spending("this_month")
+    f = kit.forecast_month()
+    kit.spending_habits()
+    charts = {a["data"]["key"]: a["data"]["chart"] for a in kit.actions}
+    assert charts["categories"]["type"] == "pie"
+    assert sum(charts["categories"]["values"]) == c["total"]
+    line = charts["forecast"]
+    assert line["type"] == "line" and len(line["labels"]) == 31
+    now_line = [v for v in line["series"][0]["values"] if v is not None]
+    assert len(now_line) == NOW.day and now_line[-1] == f["spent_so_far"]
+    assert charts["habits"]["type"] == "bar" and len(charts["habits"]["labels"]) == 7
+    # hỏi một danh mục cụ thể thì không cần biểu đồ tròn
+    kit2 = FinanceToolkit(snap())
+    kit2.get_category_spending("this_month", category="Ăn uống")
+    assert kit2.actions == []
+
+
+def test_canh_bao_chi_tieu():
+    data = snap()
+    kit = FinanceToolkit(data)
+    r = kit.spending_alerts()
+    assert all(x["level"] in ("danger", "warning", "info") for x in r["alerts"])
+    levels = [x["level"] for x in r["alerts"]]
+    assert levels == sorted(levels, key=["danger", "warning", "info"].index)
+    text, used = rules.answer("có cảnh báo chi tiêu nào không", FinanceToolkit(data))
+    assert used == ["spending_alerts"]

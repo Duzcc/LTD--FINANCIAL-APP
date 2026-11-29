@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
+import 'package:finance_app/features/ai/domain/services/insights.dart';
 import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
 import 'package:finance_app/core/widgets/finance_ui.dart';
@@ -18,7 +19,7 @@ class NotificationService {
   bool get _mobile =>
       !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
-  static const _dailyBase = 100, _debtBase = 1000, _customBase = 2000, _walletBase = 5000;
+  static const _dailyBase = 100, _debtBase = 1000, _customBase = 2000, _alertId = 3000, _walletBase = 5000;
   static const _details = NotificationDetails(
       android: AndroidNotificationDetails('reminders', 'Nhắc nhở',
           channelDescription: 'Nhắc ghi chép, hạn nợ và cảnh báo vượt ngân sách',
@@ -140,7 +141,7 @@ class NotificationService {
     await init();
     for (final pending in await _plugin.pendingNotificationRequests()) {
       final id = pending.id;
-      if ((id >= 100 && id <= 999) || (id >= 1000 && id <= 1060) || (id >= 2000 && id <= 2049)) {
+      if ((id >= 100 && id <= 999) || (id >= 1000 && id <= 1060) || (id >= 2000 && id <= 2049) || id == _alertId) {
         await _plugin.cancel(id: id);
       }
     }
@@ -175,6 +176,25 @@ class NotificationService {
             ReminderRepeat.monthly => DateTimeComponents.dayOfMonthAndTime,
             ReminderRepeat.none => null,
           });
+    }
+    // Cảnh báo chi tiêu lúc 20h mỗi ngày; dữ liệu đổi là lịch được đặt lại nên nội dung luôn theo số mới
+    final warnings = p.budgetAlertsEnabled
+        ? FinanceInsights(p, now: now)
+            .all()
+            .where((i) => i.level == InsightLevel.danger || i.level == InsightLevel.warning)
+            .toList()
+        : const <Insight>[];
+    if (warnings.isNotEmpty) {
+      var at = DateTime(now.year, now.month, now.day, 20);
+      if (!at.isAfter(now)) at = at.add(const Duration(days: 1));
+      await _plugin.zonedSchedule(
+          id: _alertId,
+          title: 'Cảnh báo chi tiêu • ${warnings.first.title}',
+          body: [warnings.first.detail, for (final w in warnings.skip(1).take(2)) w.title].join(' • '),
+          scheduledDate: _at(at),
+          notificationDetails: _details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents: DateTimeComponents.time);
     }
     if (p.debtReminders) {
       var id = _debtBase;

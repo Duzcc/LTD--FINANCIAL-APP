@@ -67,6 +67,12 @@ TOOL_SPECS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "spending_alerts",
+        "description": "Các cảnh báo chi tiêu đã tính sẵn: ngân sách vượt hoặc sắp vượt, dự kiến vượt ngân sách tổng hay "
+        "thu nhập, danh mục tăng đột biến, khoản chi lạ, hôm nay chi quá mức nên chi.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
         "name": "forecast_month",
         "description": "Dự báo tổng chi cuối tháng này (kèm khoảng tin cậy) và tháng sau.",
         "input_schema": {"type": "object", "properties": {}},
@@ -179,6 +185,11 @@ class FinanceToolkit:
         except (TypeError, ValueError) as exc:
             return {"error": f"Tham số không hợp lệ: {exc}"}
 
+    def _show(self, key: str, title: str, chart: dict, **extra: Any) -> None:
+        # mỗi công cụ một thẻ biểu đồ, gọi lại thì thay thẻ cũ
+        self.actions = [a for a in self.actions if a.get("data", {}).get("key") != key]
+        self.actions.append({"type": "show_report", "data": {"key": key, "title": title, "chart": chart, **extra}})
+
     def _local(self, d: datetime) -> datetime:
         if d.tzinfo is None and self.now.tzinfo is not None:
             return d.replace(tzinfo=self.now.tzinfo)
@@ -241,6 +252,24 @@ class FinanceToolkit:
         category: str | None = None,
     ) -> dict:
         s, e = self._range(period, start, end)
+        out = self._categories(s, e, income)
+        rows = [(c["name"], c["amount"]) for c in out["categories"]]
+        if category and category.strip():
+            q = fold(category).strip()
+            matched = [(k, v) for k, v in rows if q in fold(k) or fold(k) in q]
+            out["requested_category"] = category.strip()
+            out["requested_amount"] = round(sum(v for _, v in matched))
+            out["requested_found"] = bool(matched)
+        elif rows:
+            top = rows[:5] + ([("Khác", sum(v for _, v in rows[5:]))] if len(rows) > 5 else [])
+            self._show(
+                "categories",
+                f"Cơ cấu {'thu' if income else 'chi'} {out['from'][8:10]}/{out['from'][5:7]} - {out['to'][8:10]}/{out['to'][5:7]}",
+                {"type": "pie", "labels": [k for k, _ in top], "values": [v for _, v in top]},
+            )
+        return out
+
+    def _categories(self, s: datetime, e: datetime, income: bool = False) -> dict:
         kinds = INCOME_KINDS if income else EXPENSE_KINDS
         totals: dict[str, float] = {}
         items: dict[str, dict[str, float]] = {}
@@ -253,7 +282,7 @@ class FinanceToolkit:
                     items.setdefault(key, {})[note] = items.get(key, {}).get(note, 0.0) + t.amount
         total = sum(totals.values())
         rows = sorted(totals.items(), key=lambda x: -x[1])
-        out: dict[str, Any] = {
+        return {
             "from": s.date().isoformat(),
             "to": (e - timedelta(days=1)).date().isoformat(),
             "total": round(total),
@@ -271,13 +300,6 @@ class FinanceToolkit:
                 for k, v in rows
             ],
         }
-        if category and category.strip():
-            q = fold(category).strip()
-            matched = [(k, v) for k, v in rows if q in fold(k) or fold(k) in q]
-            out["requested_category"] = category.strip()
-            out["requested_amount"] = round(sum(v for _, v in matched))
-            out["requested_found"] = bool(matched)
-        return out
 
     def spending_trend(self, months: int = 3) -> dict:
         n = max(3, min(int(months), 12))
@@ -288,7 +310,7 @@ class FinanceToolkit:
         ends = starts[1:] + [today + timedelta(days=1)]
         rows = []
         for s, e in zip(starts, ends, strict=True):
-            c = self.get_category_spending("custom", s.date().isoformat(), (e - timedelta(days=1)).date().isoformat())
+            c = self._categories(s, e)
             rows.append(
                 {
                     "month": f"T{s.month}/{s.year}",
@@ -302,8 +324,7 @@ class FinanceToolkit:
 
         full = rows[:-1]
         prev, last, cur = full[-2], full[-1], rows[-1]
-        f = self.forecast_month()
-        projected = _thousand(f["projected_month_total"])
+        projected = _thousand(forecaster.forecast_month(self.s.transactions, self.now).projected)
         average = _thousand(sum(r["expense"] for r in full) / len(full))
 
         def pct(a: float, b: float) -> int | None:
@@ -368,31 +389,31 @@ class FinanceToolkit:
             {k for r in rows for k in r["categories"]}, key=lambda k: -sum(r["categories"].get(k, 0) for r in rows)
         )
         labels = [r["month"].split("/")[0] for r in rows]
-        self.actions = [a for a in self.actions if a["type"] != "show_report"]
-        self.actions.append(
+        self._show(
+            "trend",
+            f"Thu chi {n} tháng gần nhất",
             {
-                "type": "show_report",
-                "data": {
-                    "title": f"Thu chi {n} tháng gần nhất",
-                    "labels": labels,
-                    "income": [r["income"] for r in rows],
-                    "expense": [r["expense"] for r in rows],
-                    "columns": ["Danh mục", *labels, f"{labels[-2]} so {labels[-3]}"],
-                    "rows": [
-                        [
-                            k,
-                            *[r["categories"].get(k, 0) for r in rows],
-                            change(last["categories"].get(k, 0), prev["categories"].get(k, 0)),
-                        ]
-                        for k in top[:5]
-                    ]
-                    + [
-                        ["Tổng chi", *[r["expense"] for r in rows], change(last["expense"], prev["expense"])],
-                        ["Thu nhập", *[r["income"] for r in rows], change(last["income"], prev["income"])],
-                    ],
-                    "note": f"{labels[-1]} tính đến {today:%d/%m}, dự kiến cả tháng {_vnd_text(projected)}.",
-                },
-            }
+                "type": "bar",
+                "labels": labels,
+                "series": [
+                    {"name": "Thu", "values": [r["income"] for r in rows]},
+                    {"name": "Chi", "values": [r["expense"] for r in rows]},
+                ],
+            },
+            columns=["Danh mục", *labels, f"{labels[-2]} so {labels[-3]}"],
+            rows=[
+                [
+                    k,
+                    *[r["categories"].get(k, 0) for r in rows],
+                    change(last["categories"].get(k, 0), prev["categories"].get(k, 0)),
+                ]
+                for k in top[:5]
+            ]
+            + [
+                ["Tổng chi", *[r["expense"] for r in rows], change(last["expense"], prev["expense"])],
+                ["Thu nhập", *[r["income"] for r in rows], change(last["income"], prev["income"])],
+            ],
+            note=f"{labels[-1]} tính đến {today:%d/%m}, dự kiến cả tháng {_vnd_text(projected)}.",
         )
         return {
             "months": rows,
@@ -403,15 +424,116 @@ class FinanceToolkit:
             "predict": predict,
         }
 
+    def spending_alerts(self) -> dict:
+        alerts: list[dict[str, str]] = []
+        b = self.get_budget_status()
+        for x in b["budgets"]:
+            if x["status"] == "over":
+                alerts.append(
+                    {"level": "danger", "text": f"{x['category']} đã vượt ngân sách {_vnd_text(-x['remaining'])}."}
+                )
+            elif x["status"] == "at_risk":
+                alerts.append(
+                    {
+                        "level": "warning",
+                        "text": f"{x['category']} đã dùng {round(x['used'] / x['limit'] * 100)}% ngân sách "
+                        f"khi tháng mới qua {round(b['month_progress'] * 100)}%.",
+                    }
+                )
+        f = forecaster.forecast_month(self.s.transactions, self.now)
+        total = next((x for x in b["budgets"] if x["category"] == "Tổng"), None)
+        ms, me = self._range("this_month")
+        income = self._sum(ms, me, INCOME_KINDS)
+        if total and f.projected > total["limit"]:
+            alerts.append(
+                {
+                    "level": "danger",
+                    "text": f"Dự kiến cả tháng chi {_vnd_text(f.projected)}, vượt ngân sách tổng {_vnd_text(total['limit'])}.",
+                }
+            )
+        elif income and f.projected > income:
+            alerts.append(
+                {
+                    "level": "danger",
+                    "text": f"Dự kiến cả tháng chi {_vnd_text(f.projected)}, vượt thu nhập tháng này {_vnd_text(income)}.",
+                }
+            )
+        a = self.get_anomalies()
+        for sp in a["category_spikes"][:2]:
+            alerts.append(
+                {
+                    "level": "warning",
+                    "text": f"{sp['category']} 30 ngày qua chi {_vnd_text(sp['last_30_days'])}, "
+                    f"gấp {str(sp['ratio']).replace('.', ',')} lần mức thường.",
+                }
+            )
+        for x in a["anomalies"][:2]:
+            alerts.append(
+                {"level": "info", "text": f"Khoản lạ ngày {x['date']}: {_vnd_text(x['amount'])} {x['note']}."}
+            )
+        al = self.get_spending_allowance()
+        if al["left_today"] is not None and al["left_today"] < 0:
+            alerts.append(
+                {
+                    "level": "warning",
+                    "text": f"Hôm nay đã chi {_vnd_text(al['spent_today'])}, quá mức nên chi "
+                    f"{_vnd_text(al['daily_allowance'])}/ngày.",
+                }
+            )
+        order = {"danger": 0, "warning": 1, "info": 2}
+        alerts.sort(key=lambda x: order[x["level"]])
+        return {"count": len(alerts), "alerts": alerts}
+
     def forecast_month(self) -> dict:
         f = forecaster.forecast_month(self.s.transactions, self.now)
+        ms, me = self._range("this_month")
+        ls, le = self._range("last_month")
+        days = calendar.monthrange(self.now.year, self.now.month)[1]
+
+        def running(start: datetime, end: datetime, n: int) -> list[float]:
+            daily = [0.0] * n
+            for t in self.s.transactions:
+                d = self._local(t.date)
+                if not t.excluded and t.kind in EXPENSE_KINDS and start <= d < end and d.day <= n:
+                    daily[d.day - 1] += t.amount
+            out, acc = [], 0.0
+            for v in daily:
+                acc += v
+                out.append(round(acc))
+            return out
+
+        today = self.now.day
+        now_line = running(ms, me, days)[:today]
+        last_line = running(ls, le, (le - ls).days)
+        step = (f.projected - now_line[-1]) / max(1, days - today)
+        self._show(
+            "forecast",
+            "Chi tiêu cộng dồn trong tháng",
+            {
+                "type": "line",
+                "labels": [str(d) for d in range(1, days + 1)],
+                "series": [
+                    {"name": "Tháng này", "values": now_line + [None] * (days - today)},
+                    {
+                        "name": "Dự kiến",
+                        "values": [None] * (today - 1)
+                        + [round(now_line[-1] + step * i) for i in range(days - today + 1)],
+                        "dashed": True,
+                    },
+                    {"name": "Tháng trước", "values": (last_line + [None] * days)[:days], "dashed": True},
+                ],
+            },
+            note=f"Dự kiến cả tháng {_vnd_text(_thousand(f.projected))}, 80% khả năng trong "
+            f"{_vnd_text(_thousand(f.lower))} - {_vnd_text(_thousand(f.upper))}.",
+        )
         return {
             "spent_so_far": f.spent,
-            "projected_month_total": f.projected,
-            "range_80pct": [f.lower, f.upper],
+            # dự báo là ước tính nên làm tròn nghìn
+            "projected_month_total": _thousand(f.projected),
+            "range_80pct": [_thousand(f.lower), _thousand(f.upper)],
             "days_left": f.days_left,
             "allowed_daily_to_match_projection": f.daily_average,
-            "next_month_estimate": f.next_month,
+            "next_month_estimate": _thousand(f.next_month) if f.next_month else f.next_month,
             "method": f.method,
         }
 
@@ -459,7 +581,7 @@ class FinanceToolkit:
                 income = self._sum(ls, le, INCOME_KINDS)
             limit, basis = (income * 0.8, "income_minus_20pct_savings") if income else (None, "none")
         spent_before_today = spent - spent_today
-        daily = round(max(0.0, limit - spent_before_today) / days_left) if limit is not None else None
+        daily = _thousand(max(0.0, limit - spent_before_today) / days_left) if limit is not None else None
         tight = [x for x in self.get_budget_status()["budgets"] if x["category"] != "Tổng" and x["status"] != "ok"]
         return {
             "basis": basis,
@@ -497,6 +619,16 @@ class FinanceToolkit:
                     if used > b.amount
                     else ("at_risk" if b.amount and used / b.amount > progress + 0.1 else "ok"),
                 }
+            )
+        spend = [x for x, b in zip(out, self.s.budgets, strict=True) if not b.income]
+        if spend:
+            self._show(
+                "budgets",
+                f"Ngân sách tháng {self.now.month} (đã qua {round(progress * 100)}% tháng)",
+                {
+                    "type": "progress",
+                    "items": [{"label": x["category"], "used": x["used"], "limit": x["limit"]} for x in spend],
+                },
             )
         return {"month_progress": round(progress, 2), "budgets": out}
 
@@ -541,6 +673,22 @@ class FinanceToolkit:
         r = budget.recommend(
             self.s.transactions, self.s.categories, self.now, savings_rate=max(0.0, min(0.6, float(savings_rate)))
         )
+        if r["suggestions"]:
+            ls, le = self._range("last_month")
+            last = {c["name"]: c["amount"] for c in self._categories(ls, le)["categories"]}
+            names = [self.names.get(x.category_id, "Khác") for x in r["suggestions"][:6]]
+            self._show(
+                "recommend",
+                "Ngân sách gợi ý so với tháng trước",
+                {
+                    "type": "bar",
+                    "labels": names,
+                    "series": [
+                        {"name": "Tháng trước", "values": [last.get(k, 0) for k in names]},
+                        {"name": "Gợi ý", "values": [round(x.amount) for x in r["suggestions"][:6]]},
+                    ],
+                },
+            )
         return {
             "months_of_history": r["months"],
             "total": r["total"],
@@ -630,6 +778,15 @@ class FinanceToolkit:
             notes.append(f"Cuối tuần chi gấp {weekend_avg / weekday_avg:.1f} lần ngày thường.".replace(".", ",", 1))
         elif weekend_avg and weekday_avg > weekend_avg * 1.2:
             notes.append(f"Ngày thường chi gấp {weekday_avg / weekend_avg:.1f} lần cuối tuần.".replace(".", ",", 1))
+        self._show(
+            "habits",
+            f"Trung bình chi mỗi ngày theo thứ ({days} ngày qua)",
+            {
+                "type": "bar",
+                "labels": ["T2", "T3", "T4", "T5", "T6", "T7", "CN"],
+                "series": [{"name": "Chi/ngày", "values": [x["per_day"] for x in by_weekday]}],
+            },
+        )
         return {
             "query": query,
             "period_days": days,

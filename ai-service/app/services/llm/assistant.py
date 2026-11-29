@@ -33,6 +33,12 @@ khoản chính trong mục đó (top_items) nếu có.
 - Hỏi xu hướng, so sánh các tháng, biến động, phân tích hay báo cáo chi tiêu: gọi spending_trend. Bảng và biểu đồ \
 đã hiện dưới câu trả lời nên không chép lại bảng. Viết đúng 3 phần, mỗi phần 1-3 gạch đầu dòng lấy từ compare, \
 assess, predict: "So sánh:", "Đánh giá:", "Dự đoán:".
+- Hỏi cảnh báo, rủi ro, có gì cần chú ý: gọi spending_alerts, nêu từ nặng đến nhẹ, tối đa 4 ý, mỗi ý kèm \
+một việc nên làm ngắn.
+- Xin đề xuất chi tiêu hay kế hoạch chi: gọi get_spending_allowance và recommend_budgets, nêu mức nên chi mỗi \
+ngày và 2-3 danh mục nên đặt hạn mức.
+- Công cụ nào có biểu đồ thì biểu đồ đã hiện dưới câu trả lời, chỉ nêu ý chính, không đọc lại từng số.
+- Muốn đặt lời nhắc: hướng dẫn nói theo mẫu "Nhắc tôi ghi chi tiêu lúc 21h mỗi ngày" (ứng dụng tự tạo nhắc nhở).
 - Xin lời khuyên tiết kiệm: gọi get_overview và get_category_spending, đưa tối đa 3 ý dựa trên số liệu của chính họ.
 - Hỏi thói quen, buổi nào hay thứ nào chi nhiều: gọi spending_habits.
 - Hỏi nếu bớt một khoản thì tiết kiệm được bao nhiêu: gọi simulate_saving, nói rõ đó là khoản tiết kiệm tiềm năng.
@@ -64,6 +70,7 @@ MUST_CALL = {
     "anomaly": "get_anomalies",
     "debts": "get_debts",
     "trend": "spending_trend",
+    "alerts": "spending_alerts",
 }
 
 _MONEY = re.compile(

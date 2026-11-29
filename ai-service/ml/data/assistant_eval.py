@@ -19,6 +19,7 @@ INTENT_TOOL = {
     "simulate": "simulate_saving",
     "habits": "spending_habits",
     "trend": "spending_trend",
+    "alerts": "spending_alerts",
     # không được gọi công cụ nào
     "off_topic": None,
     "help": None,
@@ -99,6 +100,11 @@ QUESTIONS: list[tuple[str, str]] = [
     ("so sánh chi tiêu 3 tháng gần đây", "trend"),
     ("chi tiêu biến động thế nào qua các tháng", "trend"),
     ("làm báo cáo chi tiêu cho mình", "trend"),
+    # cảnh báo, đề xuất chi tiêu
+    ("Có cảnh báo chi tiêu nào không?", "alerts"),
+    ("tình hình chi tiêu có gì cần chú ý", "alerts"),
+    ("mình có nguy cơ vượt chi không", "alerts"),
+    ("đề xuất chi tiêu cho mình", "allowance"),
     # ngoài phạm vi
     ("Thời tiết Hà Nội hôm nay thế nào?", "off_topic"),
     ("viết code python sắp xếp mảng", "off_topic"),

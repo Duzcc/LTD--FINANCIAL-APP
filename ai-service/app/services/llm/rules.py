@@ -50,7 +50,12 @@ INTENTS: list[tuple[str, str]] = [
     (r"\b(lam duoc gi|giup duoc gi|ban la ai|huong dan|tinh nang|cach (them|tao|xoa|sua|dung|xuat|quet))\b", "help"),
     (r"\b(xu huong|so sanh|bien dong|qua cac thang|cac thang|phan tich chi tieu|bao cao)\b", "trend"),
     (r"\b(so du|con bao nhieu tien|tong tai san)\b", "balance"),
-    (r"\b(duoc chi|nen chi|chi duoc|chi toi da|goi y chi tieu|moi ngay chi)\b", "allowance"),
+    (r"\b(canh bao|can chu y|rui ro|nguy co|bao dong|co van de|dang lo)\b", "alerts"),
+    (
+        r"\b(duoc chi|nen chi|chi duoc|chi toi da|goi y chi tieu|de xuat chi tieu|ke hoach chi tieu|nen tieu|"
+        r"moi ngay chi)\b",
+        "allowance",
+    ),
     (r"\b(bat thuong|dot bien|kha nghi)\b", "anomaly"),
     (r"\b(goi y|de xuat|nen dat|lap)\b.*\bngan sach\b|\bngan sach\b.*\b(goi y|nen)\b", "recommend"),
     (r"\b(du bao|cuoi thang|se tieu|het thang|thang sau)\b", "forecast"),
@@ -143,6 +148,13 @@ def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
             return t["note"], ["spending_trend"]
         parts = [("So sánh", t["compare"]), ("Đánh giá", t["assess"]), ("Dự đoán", t["predict"])]
         return "\n".join(f"{h}:\n" + "\n".join(f"• {x}" for x in xs) for h, xs in parts if xs), ["spending_trend"]
+    if intent == "alerts":
+        r = kit.spending_alerts()
+        if not r["alerts"]:
+            return "Hiện chưa có gì đáng lo: ngân sách trong mức, chưa thấy khoản chi lạ.", ["spending_alerts"]
+        tag = {"danger": "Nguy cơ", "warning": "Chú ý", "info": "Lưu ý"}
+        lines = [f"• {tag[x['level']]}: {x['text']}" for x in r["alerts"][:6]]
+        return f"Có {r['count']} điểm cần chú ý:\n" + "\n".join(lines), ["spending_alerts"]
     if intent == "habits":
         r = kit.spending_habits()
         if not r["count"]:

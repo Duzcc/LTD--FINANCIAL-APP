@@ -5,7 +5,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import 'package:finance_app/core/widgets/brand_logo.dart';
-import 'package:finance_app/core/widgets/charts.dart';
 import 'package:finance_app/core/services/notification_service.dart';
 import 'package:finance_app/core/widgets/finance_ui.dart';
 import 'package:finance_app/core/widgets/photo_picker.dart';
@@ -20,11 +19,14 @@ import 'package:finance_app/features/ai/presentation/widgets/quick_entry_sheet.d
 import 'package:finance_app/features/ai/presentation/screens/insights_screen.dart';
 import 'package:finance_app/features/ai/presentation/widgets/voice_input_button.dart';
 import 'package:finance_app/features/ai/presentation/widgets/receipt_review_card.dart';
+import 'package:finance_app/features/ai/presentation/widgets/report_card.dart';
 import 'package:finance_app/features/ai/presentation/widgets/reminders_sheet.dart';
 
 class ChatMessage {
-  const ChatMessage(this.fromUser, this.text, {this.actions = const [], this.imagePath, this.receipt});
+  const ChatMessage(this.fromUser, this.text,
+      {this.actions = const [], this.tools = const [], this.imagePath, this.receipt});
   final bool fromUser;
+  final List<String> tools;
   final String text;
   final String? imagePath;
   final List<AssistantAction> actions;
@@ -46,13 +48,25 @@ class _AssistantScreenState extends State<AssistantScreen> {
   final savedReceipts = <ChatMessage>{};
   bool busy = false;
   static const _starters = [
-    'Hôm nay tôi được chi bao nhiêu?',
     'Tháng này tôi đã chi bao nhiêu?',
-    'Tìm các khoản ăn uống tuần này',
-    'Nhắc tôi đóng tiền điện ngày 15 hàng tháng',
-    'Gợi ý ngân sách cho mình',
-    'Có giao dịch nào bất thường không?',
+    'Mục nào tốn nhiều tiền nhất?',
+    'Phân tích xu hướng chi tiêu',
+    'Có cảnh báo chi tiêu nào không?',
+    'Hôm nay tôi được chi bao nhiêu?',
+    'Nhắc tôi ghi chi tiêu lúc 21h mỗi ngày',
   ];
+  // hỏi tiếp theo gợi ý theo việc trợ lý vừa làm
+  static const _next = {
+    'get_category_spending': ['Phân tích xu hướng chi tiêu', 'Nếu bớt ăn ngoài 20% thì sao?'],
+    'spending_trend': ['Có cảnh báo chi tiêu nào không?', 'Gợi ý ngân sách cho mình'],
+    'spending_alerts': ['Đề xuất chi tiêu cho mình', 'Ngân sách tháng này thế nào?'],
+    'forecast_month': ['Có cảnh báo chi tiêu nào không?', 'Mục nào tốn nhiều tiền nhất?'],
+    'get_budget_status': ['Dự báo cuối tháng tôi tiêu bao nhiêu?', 'Gợi ý ngân sách cho mình'],
+    'get_spending_allowance': ['Gợi ý ngân sách cho mình', 'Nhắc tôi ghi chi tiêu lúc 21h mỗi ngày'],
+    'recommend_budgets': ['Đề xuất chi tiêu cho mình', 'Nhắc tôi ghi chi tiêu lúc 21h mỗi ngày'],
+    'get_overview': ['Mục nào tốn nhiều tiền nhất?', 'Phân tích xu hướng chi tiêu'],
+    'spending_habits': ['Mục nào tốn nhiều tiền nhất?', 'Có cảnh báo chi tiêu nào không?'],
+  };
 
   AiRepository get repo => widget.repository ?? AiRepository(context.read<FinanceProvider>());
 
@@ -93,7 +107,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final reply = await r.chat(history);
     if (!mounted) return;
     setState(() => busy = false);
-    _add(ChatMessage(false, reply.reply, actions: reply.actions));
+    _add(ChatMessage(false, reply.reply, actions: reply.actions, tools: reply.toolsUsed));
   }
 
   Future<void> attachReceipt() async {
@@ -263,54 +277,6 @@ class _AssistantScreenState extends State<AssistantScreen> {
         ]));
   }
 
-  // Bảng và biểu đồ vẽ từ số máy chủ tính sẵn, không lấy từ chữ AI viết
-  Widget _report(FinanceProvider p, AssistantAction a) {
-    final d = a.data;
-    List<T> list<T>(String k, T Function(Object?) f) => [for (final v in (d[k] as List? ?? const [])) f(v)];
-    final labels = list('labels', (v) => '$v');
-    final columns = list('columns', (v) => '$v');
-    const small = TextStyle(fontSize: 11, color: AppColors.textSecondary);
-    return Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${d['title'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-          const SizedBox(height: 8),
-          SizedBox(
-              height: 150,
-              child: IncomeExpenseChart(
-                  labels: labels,
-                  incomes: list('income', (v) => (v as num).toDouble()),
-                  expenses: list('expense', (v) => (v as num).toDouble()))),
-          const Row(children: [
-            Icon(Icons.square, size: 10, color: AppColors.primaryGreen),
-            Text(' Thu  ', style: small),
-            Icon(Icons.square, size: 10, color: AppColors.accentRed),
-            Text(' Chi', style: small),
-          ]),
-          SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                  headingRowHeight: 32,
-                  dataRowMinHeight: 28,
-                  dataRowMaxHeight: 34,
-                  horizontalMargin: 0,
-                  columnSpacing: 14,
-                  headingTextStyle:
-                      const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                  dataTextStyle: const TextStyle(fontSize: 12, color: AppColors.textPrimary),
-                  columns: [
-                    for (var i = 0; i < columns.length; i++) DataColumn(label: Text(columns[i]), numeric: i > 0)
-                  ],
-                  rows: [
-                    for (final r in list('rows', (v) => v as List))
-                      DataRow(cells: [
-                        for (final v in r) DataCell(Text(v is num ? money(v, p.currency) : '$v')),
-                      ]),
-                  ])),
-          if (d['note'] != null) Text('${d['note']}', style: small),
-        ]));
-  }
-
   Widget _withAvatar(ChatMessage m, Widget bubble) => m.fromUser
       ? bubble
       : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -356,7 +322,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                             if (a.type == 'show_transactions')
                               _transactions(p, a)
                             else if (a.type == 'show_report')
-                              _report(p, a)
+                              ReportCard(a.data, currency: p.currency)
                             else
                               _actionCard(p, a),
                         ]))),
@@ -433,6 +399,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   SizedBox(width: 10),
                   Text('Đang xử lý…', style: TextStyle(fontSize: 12)),
                 ])),
+          if (!busy && messages.isNotEmpty && !messages.last.fromUser)
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final s in {for (final t in messages.last.tools) ...?_next[t]}.take(3))
+                ActionChip(
+                    avatar: const Icon(Icons.auto_awesome, size: 14, color: AppColors.primaryGreen),
+                    label: Text(s, style: const TextStyle(fontSize: 12)),
+                    onPressed: () => send(s)),
+            ]),
           if (messages.isEmpty) ...[
             Wrap(spacing: 6, runSpacing: 6, children: [
               ActionChip(
