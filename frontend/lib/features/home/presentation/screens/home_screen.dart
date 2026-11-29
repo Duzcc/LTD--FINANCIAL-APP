@@ -35,37 +35,27 @@ class HomeScreen extends StatelessWidget {
                         onPressed: () => Scaffold.of(context).openDrawer(),
                         icon: const Icon(Icons.menu)),
                     Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                          Row(children: [
-                            Flexible(
-                                child: Text(
-                                    p.hideBalance
-                                        ? '••••••'
-                                        : money(p.totalBalance(p.currency), p.currency),
-                                    style: const TextStyle(
-                                        fontSize: 26, fontWeight: FontWeight.w800),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)),
-                            IconButton(
-                                tooltip: p.hideBalance ? 'Hiện số dư' : 'Ẩn số dư',
-                                onPressed: () => p.preferences(hidden: !p.hideBalance),
-                                icon: Icon(
-                                    p.hideBalance
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                    size: 18))
-                          ]),
-                          Text(
-                              p.hasManyCurrencies && !p.hideBalance
-                                  ? 'Tổng số dư • quy đổi mọi ví ≈ ${money(p.convertedTotal(p.currency), p.currency)}'
-                                  : 'Tổng số dư • Xin chào, ${p.displayName}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 12, color: AppColors.textSecondary)),
-                        ])),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Flexible(
+                            child: Text(p.hideBalance ? '••••••' : money(p.totalBalance(p.currency), p.currency),
+                                style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis)),
+                        IconButton(
+                            tooltip: p.hideBalance ? 'Hiện số dư' : 'Ẩn số dư',
+                            onPressed: () => p.preferences(hidden: !p.hideBalance),
+                            icon: Icon(p.hideBalance ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                size: 18))
+                      ]),
+                      Text(
+                          p.hasManyCurrencies && !p.hideBalance
+                              ? 'Tổng số dư • quy đổi mọi ví ≈ ${money(p.convertedTotal(p.currency), p.currency)}'
+                              : 'Tổng số dư • Xin chào, ${p.displayName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    ])),
                     IconButton(
                         key: const ValueKey('quick-entry-button'),
                         tooltip: 'Nhập nhanh bằng AI',
@@ -78,15 +68,14 @@ class HomeScreen extends StatelessWidget {
                     IconButton(
                         tooltip: 'Chọn tiền tệ báo cáo',
                         onPressed: () async {
-                          final unit = await openPage<String>(context,
-                              CurrencySelectionScreen(selectedCurrency: p.currency));
+                          final unit =
+                              await openPage<String>(context, CurrencySelectionScreen(selectedCurrency: p.currency));
                           if (unit != null) p.preferences(unit: unit);
                         },
                         icon: const Icon(Icons.currency_exchange, size: 22)),
                   ])),
               const TabBar(tabs: [Tab(text: 'Báo cáo'), Tab(text: 'Sổ nợ')]),
-              const Expanded(
-                  child: TabBarView(children: [OverviewTab(), DebtOverview()])),
+              const Expanded(child: TabBarView(children: [OverviewTab(), DebtOverview()])),
             ])));
   }
 }
@@ -96,8 +85,7 @@ class OverviewTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.watch<FinanceProvider>();
-    final recent = p.entriesInCurrency(p.currency).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    final recent = p.entriesInCurrency(p.currency).toList()..sort((a, b) => b.date.compareTo(a.date));
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -145,8 +133,7 @@ class _ReportCarouselState extends State<ReportCarousel> {
     super.dispose();
   }
 
-  void go(int i) => controller.animateToPage(i,
-      duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  void go(int i) => controller.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
 
   @override
   Widget build(BuildContext context) {
@@ -188,8 +175,7 @@ class _ReportCarouselState extends State<ReportCarousel> {
                         width: page == i ? 18 : 7,
                         height: 7,
                         decoration: BoxDecoration(
-                            color:
-                                page == i ? AppColors.primaryGreen : AppColors.divider,
+                            color: page == i ? AppColors.primaryGreen : AppColors.divider,
                             borderRadius: BorderRadius.circular(4))),
                 ])),
                 IconButton(
@@ -219,31 +205,30 @@ class _ReportCarouselState extends State<ReportCarousel> {
     final change = previous == 0 ? null : (current - previous) / previous;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 4,
-        children: [
-        const Text('Báo cáo chi tiêu',
-            style: TextStyle(fontWeight: FontWeight.w700)),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: SegmentedButton<bool>(
-            showSelectedIcon: false,
-            style: const ButtonStyle(
-                visualDensity: VisualDensity.compact,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-            segments: const [
-              ButtonSegment(value: true, label: Text('Tuần')),
-              ButtonSegment(value: false, label: Text('Tháng')),
-            ],
-            selected: {weekly},
-            onSelectionChanged: (v) => setState(() => weekly = v.first))),
-      ]),
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            const Text('Báo cáo chi tiêu', style: TextStyle(fontWeight: FontWeight.w700)),
+            FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(
+                        visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('Tuần')),
+                      ButtonSegment(value: false, label: Text('Tháng')),
+                    ],
+                    selected: {weekly},
+                    onSelectionChanged: (v) => setState(() => weekly = v.first))),
+          ]),
       const SizedBox(height: 8),
-      FittedBox(fit: BoxFit.scaleDown, child: Text(money(current, p.currency),
-          style: const TextStyle(
-              fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.accentRed))),
+      FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(money(current, p.currency),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.accentRed))),
       Text(
           change == null
               ? 'Tổng đã chi ${weekly ? 'tuần' : 'tháng'} này'
@@ -252,13 +237,9 @@ class _ReportCarouselState extends State<ReportCarousel> {
       const SizedBox(height: 12),
       Expanded(
           child: current == 0 && previous == 0
-              ? const Center(
-                  child: Text('Nhập giao dịch để xem báo cáo',
-                      textAlign: TextAlign.center))
+              ? const Center(child: Text('Nhập giao dịch để xem báo cáo', textAlign: TextAlign.center))
               : CompareBarChart(
-                  labels: weekly
-                      ? const ['Tuần trước', 'Tuần này']
-                      : const ['Tháng trước', 'Tháng này'],
+                  labels: weekly ? const ['Tuần trước', 'Tuần này'] : const ['Tháng trước', 'Tháng này'],
                   values: [previous, current],
                   colors: const [Color(0xFFD9BEA9), AppColors.accentRed])),
     ]);
@@ -306,9 +287,7 @@ class _ReportCarouselState extends State<ReportCarousel> {
                       child: Text(money(value, p.currency),
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: forIncome
-                                  ? AppColors.primaryGreen
-                                  : AppColors.accentRed))),
+                              color: forIncome ? AppColors.primaryGreen : AppColors.accentRed))),
                   const SizedBox(height: 6),
                   Container(
                       height: 3,
@@ -319,8 +298,7 @@ class _ReportCarouselState extends State<ReportCarousel> {
     return Column(children: [
       const Align(
           alignment: Alignment.centerLeft,
-          child:
-              Text('Báo cáo xu hướng', style: TextStyle(fontWeight: FontWeight.w700))),
+          child: Text('Báo cáo xu hướng', style: TextStyle(fontWeight: FontWeight.w700))),
       const SizedBox(height: 6),
       Row(children: [
         metric('Tổng đã chi', expense, false),
