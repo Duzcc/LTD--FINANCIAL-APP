@@ -22,8 +22,8 @@ INTENTS: list[tuple[str, str]] = [
     (r"\b(goi y|de xuat|nen dat|lap)\b.*\bngan sach\b|\bngan sach\b.*\b(goi y|nen)\b", "recommend"),
     (r"\b(du bao|cuoi thang|se tieu|het thang|thang sau)\b", "forecast"),
     (r"\bngan sach\b|\bvuot\b|\bhan muc\b", "budget"),
-    (r"\b(no|vay|muon|cho vay)\b", "debts"),
-    (r"\bvi\b", "balance"),
+    (r"\b(so no|du no|tra no|thu no|di vay|cho vay|khoan vay|tien vay|muon tien|con no|dang no)\b", "debts"),
+    (r"\b(trong vi|cac vi|so du vi)\b", "balance"),
     (r"\b(danh muc|nhieu nhat|tieu vao|chi vao|co cau)\b", "categories"),
     (r"\b(tiet kiem|meo|loi khuyen|lam sao|bot tieu|lam gi de|nen lam gi)\b", "advice"),
     (r"\b(tim|giao dich|khoan|lan nao|nhung lan|mua o dau)\b", "find"),
@@ -43,6 +43,9 @@ STRICT_INTENTS: list[tuple[str, str]] = [
     (r"^\W*(xin chào|chào|hello|hi|hey|alo)\b(?!.*\d)", "greet"),
     # "lạ", "trùng" bỏ dấu thành "la", "trung" sẽ khớp cả "là", "trung bình"
     (r"\b(lạ|trùng)\b", "anomaly"),
+    # "nợ/vay/mượn" và "ví" cần giữ dấu để không khớp nhầm "nó", "vậy", "muốn", "vì"
+    (r"\b(nợ|vay|mượn|cho vay)\b", "debts"),
+    (r"\bví\b", "balance"),
 ]
 
 
