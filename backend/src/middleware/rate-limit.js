@@ -11,7 +11,11 @@ const limiter = (limit, windowMs, message, extra = {}) =>
     ...extra,
   });
 
-const authLimiter = limiter(config.rateLimits.auth, 15 * 60 * 1000, 'Bạn thử quá nhiều lần, vui lòng đợi ít phút.');
+const authLimiter = limiter(
+  config.rateLimits.auth,
+  config.rateLimits.authWindowMs,
+  'Bạn thử quá nhiều lần, vui lòng thử lại sau 30 giây.',
+);
 const aiLimiter = limiter(config.rateLimits.ai, 60 * 1000, 'Bạn thao tác quá nhanh, vui lòng đợi một chút.', {
   keyGenerator: (req) => String(req.user?._id || req.ip),
 });

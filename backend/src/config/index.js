@@ -22,9 +22,10 @@ const config = {
   resetTokenMinutes: Number(process.env.RESET_TOKEN_MINUTES || process.env.RESET_CODE_MINUTES) || 15,
   emailVerifyMinutes: Number(process.env.EMAIL_VERIFY_MINUTES) || 1440,
   maxFailedLogins: Number(process.env.MAX_FAILED_LOGINS) || 5,
-  lockMinutes: Number(process.env.LOGIN_LOCK_MINUTES) || 15,
+  lockMinutes: Number(process.env.LOGIN_LOCK_MINUTES) || 0.5,
   rateLimits: {
     auth: Number(process.env.AUTH_RATE_LIMIT) || 50,
+    authWindowMs: Number(process.env.AUTH_RATE_WINDOW_MS) || 30 * 1000,
     ai: Number(process.env.AI_RATE_LIMIT) || 30,
     webhook: Number(process.env.WEBHOOK_RATE_LIMIT) || 120,
   },
