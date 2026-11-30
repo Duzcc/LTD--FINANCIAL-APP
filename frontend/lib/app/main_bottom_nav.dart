@@ -40,7 +40,6 @@ class MainBottomNav extends StatelessWidget {
                   _buildNavItem(0, Icons.home_rounded, 'Tổng quan'),
                   _buildNavItem(1, Icons.receipt_long_rounded, 'Sổ giao dịch'),
                   _buildCenterButton(),
-                  _buildNavItem(3, Icons.auto_awesome_outlined, 'Trợ lý AI', logo: true),
                   _buildNavItem(4, Icons.track_changes_rounded, 'Ngân sách'),
                   _buildNavItem(5, Icons.person_outline_rounded, 'Tài khoản'),
                 ],
