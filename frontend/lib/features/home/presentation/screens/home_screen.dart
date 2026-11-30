@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:finance_app/core/widgets/brand_logo.dart';
 import 'package:finance_app/core/utils/dates.dart';
 import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
@@ -13,7 +12,6 @@ import 'package:finance_app/features/statistics/presentation/screens/statistics_
 import 'package:finance_app/features/statistics/domain/period_report.dart';
 import 'package:finance_app/features/ledger/presentation/screens/ledger_screen.dart';
 import 'package:finance_app/features/transactions/presentation/screens/add_transaction_screen.dart';
-import 'package:finance_app/features/ai/presentation/widgets/quick_entry_sheet.dart';
 
 // Màn hình tổng quan
 class HomeScreen extends StatelessWidget {
@@ -56,11 +54,6 @@ class HomeScreen extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                     ])),
-                    IconButton(
-                        key: const ValueKey('quick-entry-button'),
-                        tooltip: 'Nhập nhanh bằng AI',
-                        onPressed: () => showQuickEntry(context),
-                        icon: const BrandLogo.ai(size: 26)),
                     IconButton(
                         tooltip: 'Tìm giao dịch',
                         onPressed: () => openPage(context, const LedgerScreen()),

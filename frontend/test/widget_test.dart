@@ -307,28 +307,18 @@ void main() {
     expect(p.balance('cash'), 0);
   });
 
-  testWidgets('Nhập nhanh và trợ lý chạy trọn luồng', (tester) async {
+  testWidgets('Trợ lý trả lời từ dữ liệu trên máy', (tester) async {
     final p = FinanceProvider();
+    p.saveEntry(MoneyEntry(
+        id: 'xang',
+        kind: EntryKind.expense,
+        amount: 70000,
+        walletId: 'cash',
+        categoryId: 'transport',
+        date: DateTime.now(),
+        note: 'đổ xăng'));
     await tester.pumpWidget(FinanceApp(finance: p, returning: true));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('quick-entry-button')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('quick-entry')), 'đổ xăng 70k');
-    await tester.pumpAndSettle();
-    expect(find.text('Đi lại'), findsWidgets);
-    await tester.ensureVisible(find.text('Tiếp tục'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Tiếp tục'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AddTransactionScreen), findsOneWidget);
-    expect(find.text('70.000'), findsOneWidget);
-    await tester.tap(find.text('Lưu giao dịch'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Vẫn lưu'));
-    await tester.pumpAndSettle();
-    expect(p.entries.single.categoryId, 'transport');
-    expect(p.entries.single.amount, 70000);
-
     tester
         .state<NavigatorState>(find.byType(Navigator).first)
         .push(MaterialPageRoute(builder: (_) => const AssistantScreen()));

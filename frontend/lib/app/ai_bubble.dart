@@ -11,7 +11,7 @@ class AiBubble extends StatefulWidget {
 }
 
 class _AiBubbleState extends State<AiBubble> {
-  static const size = 52.0, margin = 12.0;
+  static const size = 44.0, margin = 12.0;
   Offset? pos;
   bool dragging = false;
 
@@ -49,7 +49,7 @@ class _AiBubbleState extends State<AiBubble> {
                               customBorder: const CircleBorder(),
                               onTap: widget.onTap,
                               child: const SizedBox.square(
-                                  dimension: size, child: Center(child: BrandLogo.ai(size: 32))))))))
+                                  dimension: size, child: Center(child: BrandLogo.ai(size: 28))))))))
         ]);
       });
 }
