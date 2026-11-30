@@ -20,23 +20,30 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  testWidgets('Ví tiết kiệm: không có nút thông báo, phải nhập đủ thông tin mới lưu', (t) async {
+  testWidgets('Ví tiết kiệm: không báo lỗi sớm, chỉ bắt buộc mục tiêu, ngày kết thúc và số tiền ban đầu tùy chọn',
+      (t) async {
     await pump(t, const CreateWalletScreen(savings: true));
     expect(find.byKey(const ValueKey('wallet-notify')), findsNothing);
     expect(find.text('Bật thông báo'), findsNothing);
 
     await t.enterText(find.widgetWithText(TextFormField, 'Tên ví'), 'Heo đất');
+    await t.pumpAndSettle();
+    // Chưa bấm lưu thì không được hiện lỗi đỏ ở các ô chưa nhập
+    expect(find.text('Nhập mục tiêu lớn hơn 0'), findsNothing);
+
     await t.tap(find.text('Lưu ví'));
     await t.pumpAndSettle();
-    expect(find.text('Vui lòng nhập thông tin này'), findsOneWidget);
+    expect(find.text('Vui lòng nhập thông tin này'), findsNothing);
     expect(find.text('Nhập mục tiêu lớn hơn 0'), findsOneWidget);
 
-    await t.enterText(find.widgetWithText(TextFormField, 'Số tiền ban đầu'), '0');
     await t.enterText(find.widgetWithText(TextFormField, 'Mục tiêu tiết kiệm'), '1000000');
     await t.tap(find.text('Lưu ví'));
     await t.pumpAndSettle();
-    expect(find.text('Vui lòng chọn ngày bắt đầu và ngày kết thúc.'), findsOneWidget);
-    expect(p.wallets.where((w) => w.name == 'Heo đất'), isEmpty);
+    final saved = p.wallets.where((w) => w.name == 'Heo đất').single;
+    expect(saved.opening, 0);
+    expect(saved.target, 1000000);
+    expect(saved.startDate, isNotNull);
+    expect(saved.deadline, isNull);
   });
 
   testWidgets('Chi tiết ví không còn biểu đồ số dư cuối mỗi tháng', (t) async {

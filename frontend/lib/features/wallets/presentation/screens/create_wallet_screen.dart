@@ -26,6 +26,7 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
   late int? symbol = widget.wallet?.symbol;
   late DateTime? deadline = widget.wallet?.deadline;
   late DateTime? startDate = widget.wallet?.startDate ?? (widget.wallet == null ? dateOnly(DateTime.now()) : null);
+  bool submitted = false;
   @override
   void dispose() {
     name.dispose();
@@ -38,8 +39,6 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
     final n = (v ?? '').trim().isEmpty ? 0 : parseAmount(v!);
     return n == null || !n.isFinite || n < 0 ? 'Nhập số hợp lệ, không âm' : null;
   }
-
-  String? requiredAmount(String? v) => (v ?? '').trim().isEmpty ? 'Vui lòng nhập thông tin này' : amountValidator(v);
 
   String? targetValidator(String? v) {
     final n = parseAmount(v ?? '');
@@ -58,12 +57,10 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
   }
 
   void save() {
+    if (!submitted) setState(() => submitted = true);
     if (!form.currentState!.validate()) return;
-    if (savings && (startDate == null || deadline == null)) {
-      message(context, 'Vui lòng chọn ngày bắt đầu và ngày kết thúc.');
-      return;
-    }
     final p = context.read<FinanceProvider>();
+    final effectiveStart = savings ? (startDate ?? dateOnly(DateTime.now())) : null;
     attempt(context, () {
       p.saveWallet(MoneyWallet(
           id: widget.wallet?.id ?? p.newId(),
@@ -75,7 +72,7 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
           notify: false,
           symbol: symbol,
           target: savings ? amountOf(target) : 0,
-          startDate: savings ? startDate : null,
+          startDate: effectiveStart,
           deadline: savings ? deadline : null,
           bankBin: widget.wallet?.bankBin,
           bankAccount: widget.wallet?.bankAccount,
@@ -89,7 +86,7 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
       title: widget.wallet == null ? 'Thêm ví' : 'Chỉnh sửa ví',
       bottom: FilledButton(onPressed: save, child: const Padding(padding: EdgeInsets.all(14), child: Text('Lưu ví'))),
       child: Form(
-          autovalidateMode: AutovalidateMode.onUserInteraction,
+          autovalidateMode: submitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
           key: form,
           child: ListView(padding: const EdgeInsets.all(16), children: [
             Row(children: [
@@ -99,7 +96,10 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
                         padding: EdgeInsets.only(right: type ? 0 : 12),
                         child: InkWell(
                             borderRadius: BorderRadius.circular(18),
-                            onTap: () => setState(() => savings = type),
+                            onTap: () => setState(() {
+                                  savings = type;
+                                  if (savings) startDate ??= dateOnly(DateTime.now());
+                                }),
                             child: Panel(
                                 color: savings == type
                                     ? (type ? const Color(0xFFBC956D) : const Color(0xFF7C9583))
@@ -155,8 +155,10 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: [AmountInputFormatter()],
                   decoration: InputDecoration(
-                      labelText: savings ? 'Số tiền ban đầu' : 'Số dư hiện có', hintText: '0', suffixText: currency),
-                  validator: savings ? requiredAmount : amountValidator),
+                      labelText: savings ? 'Số tiền ban đầu (không bắt buộc)' : 'Số dư hiện có',
+                      hintText: '0',
+                      suffixText: currency),
+                  validator: amountValidator),
             ])),
             if (savings) ...[
               const SizedBox(height: 16),
@@ -194,10 +196,15 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.event_outlined),
                     title: const Text('Ngày kết thúc'),
-                    subtitle: Text(deadline == null ? 'Chưa chọn' : dayLabel(deadline!)),
-                    trailing: const Icon(Icons.chevron_right),
+                    subtitle: Text(deadline == null ? 'Không bắt buộc' : dayLabel(deadline!)),
+                    trailing: deadline == null
+                        ? const Icon(Icons.chevron_right)
+                        : IconButton(
+                            tooltip: 'Bỏ thời hạn',
+                            onPressed: () => setState(() => deadline = null),
+                            icon: const Icon(Icons.clear)),
                     onTap: () async {
-                      final first = startDate ?? DateTime(2020);
+                      final first = startDate ?? dateOnly(DateTime.now());
                       final initial = deadline ?? DateTime.now();
                       final d = await showDatePicker(
                           context: context,

@@ -324,9 +324,12 @@ class _BudgetTile extends StatelessWidget {
                   Text(b.walletId == null ? 'Tất cả ví ${b.currency}' : p.findWallet(b.walletId)?.name ?? '',
                       style: const TextStyle(fontSize: 12))
                 ])),
-                Flexible(
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .32),
                     child: FittedBox(
                         fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
                         child: Text(money(b.amount, b.currency), style: const TextStyle(fontWeight: FontWeight.w600)))),
                 PopupMenuButton<String>(
                     tooltip: 'Tùy chọn',
@@ -354,10 +357,13 @@ class _BudgetTile extends StatelessWidget {
                 Expanded(
                     child: Text('${income ? 'Đã thu' : 'Đã chi'} ${money(used, b.currency)}',
                         style: const TextStyle(fontSize: 12))),
+                const SizedBox(width: 8),
                 // số lớn hoặc chữ to thì thu nhỏ cho vừa
-                Flexible(
+                ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .45),
                     child: FittedBox(
                         fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
                         child: Text(
                             income
                                 ? (used >= b.amount

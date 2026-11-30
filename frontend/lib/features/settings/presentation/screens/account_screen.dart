@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:finance_app/features/finance/domain/ledger_csv.dart';
-import 'package:finance_app/features/statistics/presentation/screens/statistics_screen.dart';
 import 'package:finance_app/features/settings/data/services/excel_export.dart';
-import 'package:finance_app/features/settings/presentation/screens/reminders_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:finance_app/app/app_routes.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
@@ -36,15 +34,6 @@ class AccountScreen extends StatelessWidget {
                 const Divider(indent: 60),
                 _row(context, Icons.people_outline, 'Đối tượng',
                     () => openPage(context, const SelectPersonScreen(manage: true))),
-                const Divider(indent: 60),
-                _row(context, Icons.pie_chart_outline, 'Báo cáo thống kê',
-                    () => openPage(context, const StatisticsScreen())),
-                const Divider(indent: 60),
-                _row(context, Icons.table_view_outlined, 'Xuất Excel / CSV',
-                    () => openPage(context, const ExportScreen())),
-                const Divider(indent: 60),
-                _row(context, Icons.notifications_outlined, 'Thông báo nhắc nhở',
-                    () => openPage(context, const RemindersScreen())),
               ])),
           const SectionTitle('BẢO MẬT'),
           Panel(

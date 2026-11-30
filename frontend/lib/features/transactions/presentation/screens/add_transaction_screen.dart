@@ -266,6 +266,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     if (!saved && mounted) setState(() => saving = false);
   }
 
+  void adjustAmount(double delta) {
+    final next = (parseAmount(amount.text) ?? 0) + delta;
+    setState(() => amount.text = next <= 0 ? '' : formatAmountInput(next));
+  }
+
   Future<void> leave() async {
     final go = await confirmAction(context,
         title: 'Bỏ thay đổi?',
@@ -379,13 +384,37 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     validator: validatePositiveAmount,
                   )),
                   const SizedBox(height: 8),
-                  Wrap(spacing: 6, children: [
-                    for (final n in [20000, 50000, 100000, 200000, 500000])
-                      ActionChip(
-                          label: Text('+${n ~/ 1000}k'),
-                          onPressed: () =>
-                              setState(() => amount.text = formatAmountInput((parseAmount(amount.text) ?? 0) + n)))
-                  ]),
+                  SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: [
+                        for (final n in [20000, 50000, 100000, 200000, 500000])
+                          Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ActionChip(
+                                  label: Text('+${n ~/ 1000}k',
+                                      style:
+                                          const TextStyle(color: AppColors.primaryGreen, fontWeight: FontWeight.w600)),
+                                  onPressed: () => adjustAmount(n.toDouble()))),
+                      ])),
+                  const SizedBox(height: 6),
+                  Builder(builder: (_) {
+                    final hasAmount = (parseAmount(amount.text) ?? 0) > 0;
+                    return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(children: [
+                          for (final n in [20000, 50000, 100000, 200000, 500000])
+                            Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ActionChip(
+                                    label: Text('-${n ~/ 1000}k',
+                                        style: TextStyle(
+                                            color: hasAmount ? AppColors.accentRed : AppColors.textSecondary,
+                                            fontWeight: FontWeight.w600)),
+                                    onPressed: hasAmount ? () => adjustAmount(-n.toDouble()) : null)),
+                          if (hasAmount)
+                            ActionChip(label: const Text('Xóa'), onPressed: () => setState(() => amount.clear())),
+                        ]));
+                  }),
                   if ((kind.isExpense || kind.isIncome) && !adjustment) ...[
                     SectionTitle(
                         'Danh mục${p.category(categoryId) == null ? '' : ' • ${p.category(categoryId)!.name}'}',
