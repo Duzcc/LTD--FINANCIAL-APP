@@ -20,6 +20,7 @@ INTENT_TOOL = {
     "habits": "spending_habits",
     "trend": "spending_trend",
     "alerts": "spending_alerts",
+    "recurring": "recurring_expenses",
     # không được gọi công cụ nào
     "off_topic": None,
     "help": None,
@@ -107,6 +108,10 @@ QUESTIONS: list[tuple[str, str]] = [
     ("tình hình chi tiêu có gì cần chú ý", "alerts"),
     ("mình có nguy cơ vượt chi không", "alerts"),
     ("đề xuất chi tiêu cho mình", "allowance"),
+    # khoản chi định kỳ
+    ("Tôi có những khoản chi định kỳ nào?", "recurring"),
+    ("các khoản cố định hằng tháng của mình", "recurring"),
+    ("mỗi tháng mình phải trả những thuê bao gì", "recurring"),
     # ngoài phạm vi
     ("viết code python sắp xếp mảng", "off_topic"),
     ("làm một bài thơ về mùa thu", "off_topic"),

@@ -47,11 +47,14 @@ class _AssistantScreenState extends State<AssistantScreen> {
   final done = <AssistantAction>{};
   final savedReceipts = <ChatMessage>{};
   bool busy = false;
+  // câu trả lời đang hiện dần và việc trợ lý đang làm
+  String live = '', step = '';
   static const _starters = [
     'Tháng này tôi đã chi bao nhiêu?',
     'Mục nào tốn nhiều tiền nhất?',
     'Phân tích xu hướng chi tiêu',
     'Có cảnh báo chi tiêu nào không?',
+    'Tôi có khoản chi định kỳ nào?',
     'Hôm nay tôi được chi bao nhiêu?',
     'Nhắc tôi ghi chi tiêu lúc 21h mỗi ngày',
   ];
@@ -66,9 +69,27 @@ class _AssistantScreenState extends State<AssistantScreen> {
     'recommend_budgets': ['Đề xuất chi tiêu cho mình', 'Nhắc tôi ghi chi tiêu lúc 21h mỗi ngày'],
     'get_overview': ['Mục nào tốn nhiều tiền nhất?', 'Phân tích xu hướng chi tiêu'],
     'spending_habits': ['Mục nào tốn nhiều tiền nhất?', 'Có cảnh báo chi tiêu nào không?'],
+    'recurring_expenses': ['Hôm nay tôi được chi bao nhiêu?', 'Gợi ý ngân sách cho mình'],
   };
 
   AiRepository get repo => widget.repository ?? AiRepository(context.read<FinanceProvider>());
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadHistory());
+  }
+
+  Future<void> _loadHistory() async {
+    final saved = await repo.history();
+    // người dùng đã hỏi trước khi tải xong thì giữ cuộc trò chuyện mới
+    if (!mounted || saved.isEmpty || messages.isNotEmpty) return;
+    setState(() => messages.addAll([
+          for (final s in saved)
+            ChatMessage(s.fromUser, s.reply.reply, actions: s.reply.actions, tools: s.reply.toolsUsed)
+        ]));
+    _scrollDown();
+  }
 
   @override
   void dispose() {
@@ -79,6 +100,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
 
   void _add(ChatMessage m) {
     setState(() => messages.add(m));
+    _scrollDown();
+  }
+
+  void _scrollDown() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scroll.hasClients) {
         scroll.animateTo(scroll.position.maxScrollExtent,
@@ -93,7 +118,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final r = repo;
     input.clear();
     _add(ChatMessage(true, q));
-    setState(() => busy = true);
+    setState(() {
+      busy = true;
+      live = step = '';
+    });
     final history = [
       for (final m in messages
           .where((m) => m.receipt == null && m.imagePath == null)
@@ -104,9 +132,18 @@ class _AssistantScreenState extends State<AssistantScreen> {
           .reversed)
         {'role': m.fromUser ? 'user' : 'assistant', 'content': m.text}
     ];
-    final reply = await r.chat(history);
+    final reply = await r.chat(history, onStep: (s) {
+      if (mounted) setState(() => step = s);
+    }, onText: (t) {
+      if (!mounted) return;
+      setState(() => live += t);
+      _scrollDown();
+    });
     if (!mounted) return;
-    setState(() => busy = false);
+    setState(() {
+      busy = false;
+      live = step = '';
+    });
     _add(ChatMessage(false, reply.reply, actions: reply.actions, tools: reply.toolsUsed));
   }
 
@@ -223,7 +260,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       final reminder = SpendingReminder(
           id: p.newId(),
           title: '${d['title']}',
-          at: DateTime.parse('${d['at']}'),
+          at: DateTime.parse('${d['at']}').toLocal(),
           repeat: ReminderRepeat.values.byName('${d['repeat']}'));
       p.saveReminder(reminder);
       final granted = await NotificationService.instance.requestPermission();
@@ -243,7 +280,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final category = p.category(d['categoryId'] as String?);
     return switch (a.type) {
       'set_budget' => 'Đặt ngân sách ${category?.name ?? ''}: ${money(amount, p.currency)}',
-      'create_reminder' => 'Nhắc "${d['title']}" lúc ${reminderWhen(DateTime.parse('${d['at']}'))}'
+      'create_reminder' => 'Nhắc "${d['title']}" lúc ${reminderWhen(DateTime.parse('${d['at']}').toLocal())}'
           '${d['repeat'] == 'none' ? '' : ' • ${ReminderRepeat.values.byName('${d['repeat']}').label.toLowerCase()}'}',
       _ => '${kindFromName(d['kind'] as String?).label} ${money(amount, p.currency)}'
           '${category != null ? ' • ${category.name}' : ''}',
@@ -361,6 +398,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                 onPressed: busy
                     ? null
                     : () => setState(() {
+                          repo.clearHistory();
                           messages.clear();
                           done.clear();
                           savedReceipts.clear();
@@ -391,13 +429,15 @@ class _AssistantScreenState extends State<AssistantScreen> {
             const Padding(padding: EdgeInsets.only(top: 8, bottom: 16), child: Center(child: BrandLogo.ai(size: 72))),
           _withAvatar(greeting, _bubble(p, greeting)),
           for (final m in messages) _withAvatar(m, _bubble(p, m)),
-          if (busy)
-            const Padding(
-                padding: EdgeInsets.all(8),
+          if (busy && live.isNotEmpty)
+            _withAvatar(ChatMessage(false, live), _bubble(p, ChatMessage(false, live)))
+          else if (busy)
+            Padding(
+                padding: const EdgeInsets.all(8),
                 child: Row(children: [
-                  SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                  SizedBox(width: 10),
-                  Text('Đang xử lý…', style: TextStyle(fontSize: 12)),
+                  const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                  const SizedBox(width: 10),
+                  Text(step.isEmpty ? 'Đang xử lý…' : '$step…', style: const TextStyle(fontSize: 12)),
                 ])),
           if (!busy && messages.isNotEmpty && !messages.last.fromUser)
             Wrap(spacing: 6, runSpacing: 6, children: [

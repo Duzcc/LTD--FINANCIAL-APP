@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import calendar
 import re
+import statistics
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -79,6 +80,12 @@ TOOL_SPECS: list[dict[str, Any]] = [
             },
             "required": ["start", "end"],
         },
+    },
+    {
+        "name": "recurring_expenses",
+        "description": "Các khoản chi lặp lại đều đặn tự nhận ra từ lịch sử (tiền nhà, Netflix, 4G, học phí...): số tiền, "
+        "hằng tuần hay hằng tháng, ngày đến hạn lần tới, tổng phải chi mỗi tháng. Kèm đề xuất nhắc trước 1 ngày.",
+        "input_schema": {"type": "object", "properties": {}},
     },
     {
         "name": "spending_alerts",
@@ -573,9 +580,110 @@ class FinanceToolkit:
                     f"{_vnd_text(al['daily_allowance'])}/ngày.",
                 }
             )
+        for x in self._recurring():
+            if x["days_until"] <= 3:
+                when = "hôm nay" if x["days_until"] == 0 else f"còn {x['days_until']} ngày"
+                alerts.append({"level": "info", "text": f"Sắp đến hạn {x['name']} {_vnd_text(x['amount'])} ({when})."})
         order = {"danger": 0, "warning": 1, "info": 2}
         alerts.sort(key=lambda x: order[x["level"]])
         return {"count": len(alerts), "alerts": alerts}
+
+    def _recurring(self) -> list[dict]:
+        groups: dict[str, list] = {}
+        for t in self.s.transactions:
+            if t.excluded or t.kind not in EXPENSE_KINDS:
+                continue
+            key = " ".join(fold(t.note).split())[:40] or f"#{t.categoryId}"
+            groups.setdefault(key, []).append(t)
+        today = self.now.date()
+        out = []
+        for txs in groups.values():
+            if len(txs) < 3:
+                continue
+            txs.sort(key=lambda t: t.date)
+            days = [self._local(t.date).date() for t in txs]
+            gaps = [(b - a).days for a, b in zip(days, days[1:], strict=False)]
+            gap = statistics.median(gaps)
+            monthly = 26 <= gap <= 35
+            if not monthly and not 6 <= gap <= 8:
+                continue
+            # khoảng cách hay số tiền thất thường thì là chi tiêu thường ngày, không phải khoản cố định
+            if sum(abs(g - gap) <= (5 if monthly else 1) for g in gaps) < 0.75 * len(gaps):
+                continue
+            amounts = [t.amount for t in txs[-6:]]
+            amount = statistics.median(amounts)
+            if amount <= 0 or max(abs(a - amount) for a in amounts) > 0.2 * amount:
+                continue
+            period = 31 if monthly else 7
+            # lâu rồi không thấy nữa thì coi như đã ngừng (hủy gói, chuyển nhà...)
+            if (today - days[-1]).days > period * 1.5:
+                continue
+            nxt, k = days[-1], 0
+            while nxt < today:
+                k += 1
+                if monthly:
+                    m = days[-1].month - 1 + k
+                    y = days[-1].year + m // 12
+                    nxt = days[-1].replace(
+                        year=y, month=m % 12 + 1, day=min(days[-1].day, calendar.monthrange(y, m % 12 + 1)[1])
+                    )
+                else:
+                    nxt = days[-1] + timedelta(days=7 * k)
+            last = txs[-1]
+            out.append(
+                {
+                    "name": last.note.strip() or self.names.get(last.categoryId or "", "Khác"),
+                    "category": self.names.get(last.categoryId or "", "Khác"),
+                    "amount": _thousand(amount),
+                    "repeat": "hằng tháng" if monthly else "hằng tuần",
+                    "times": len(txs),
+                    "last": days[-1].isoformat(),
+                    "next": nxt.isoformat(),
+                    "days_until": (nxt - today).days,
+                    "per_month": _thousand(amount if monthly else amount * 52 / 12),
+                }
+            )
+        return sorted(out, key=lambda x: x["next"])
+
+    def recurring_expenses(self) -> dict:
+        items = self._recurring()
+        if not items:
+            return {"note": "Chưa thấy khoản chi nào lặp lại đều đặn (cần ít nhất 3 lần cùng số tiền, cách đều nhau)."}
+        total = sum(x["per_month"] for x in items)
+        self._show(
+            "recurring",
+            "Khoản chi định kỳ mỗi tháng",
+            {
+                "type": "bar",
+                "labels": [x["name"] for x in items],
+                "series": [{"name": "Mỗi tháng", "values": [x["per_month"] for x in items]}],
+            },
+            columns=["Khoản", "Số tiền", "Lặp lại", "Lần tới"],
+            rows=[[x["name"], x["amount"], x["repeat"], x["next"][8:10] + "/" + x["next"][5:7]] for x in items],
+            note=f"Tổng khoảng {_vnd_text(total)} mỗi tháng.",
+        )
+        # nhắc trước một ngày cho các khoản sắp đến hạn, người dùng bấm Xác nhận mới tạo
+        for x in [x for x in items if x["days_until"] <= 10][:3]:
+            due = datetime.fromisoformat(x["next"]).replace(hour=9, tzinfo=self.now.tzinfo)
+            at = due - timedelta(days=1)
+            if at <= self.now:
+                at = due if due > self.now else None
+            if at:
+                self.actions.append(
+                    {
+                        "type": "create_reminder",
+                        "data": {
+                            "title": f"Sắp đến hạn {x['name']} {_vnd_text(x['amount'])}",
+                            "at": at.isoformat(),
+                            "repeat": "monthly" if x["repeat"] == "hằng tháng" else "weekly",
+                        },
+                    }
+                )
+        return {
+            "items": items,
+            "total_per_month": total,
+            "due_within_7_days": [x["name"] for x in items if x["days_until"] <= 7],
+        }
 
     def forecast_month(self) -> dict:
         f = forecaster.forecast_month(self.s.transactions, self.now)

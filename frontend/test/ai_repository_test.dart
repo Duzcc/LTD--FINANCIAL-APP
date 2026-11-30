@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:finance_app/core/network/api_client.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
@@ -84,6 +86,56 @@ void main() {
     expect(r.actions.single.data['amount'], 35000);
     expect(server.batches, isNotEmpty, reason: 'thay đổi cục bộ phải được đẩy lên trước');
     expect(p.pendingChanges, 0);
+    p.dispose();
+  });
+
+  test('Trả lời hiện dần theo luồng, lỗi luồng thì hỏi lại một lần', () async {
+    final (p, server) = await signedIn();
+    String ev(Map<String, Object> e) => 'data: ${jsonEncode(e)}\n\n';
+    server.aiStreams['/api/ai/chat/stream'] = ev({'type': 'step', 'text': 'Đang xem tổng quan thu chi'}) +
+        ev({'type': 'delta', 'text': 'Tháng này'}) +
+        ev({'type': 'delta', 'text': ' ổn'}) +
+        ev({'type': 'done', 'reply': 'Tháng này ổn', 'source': 'ai-service', 'toolsUsed': ['get_overview']});
+    final steps = <String>[];
+    var live = '';
+    final history = [
+      {'role': 'user', 'content': 'tổng quan'}
+    ];
+    final r = await AiRepository(p).chat(history, onStep: steps.add, onText: (t) => live += t);
+    expect(steps, ['Đang xem tổng quan thu chi']);
+    expect(live, 'Tháng này ổn');
+    expect(r.reply, 'Tháng này ổn');
+    expect(r.toolsUsed, ['get_overview']);
+    server.aiStreams.clear();
+    server.ai['/api/ai/chat'] = (_) => {'reply': 'Trả lời một lần', 'source': 'ai-service'};
+    final again = await AiRepository(p).chat(history, onText: (_) {});
+    expect(again.reply, 'Trả lời một lần');
+    expect(server.aiCalls.where((c) => c == '/api/ai/chat/stream'), hasLength(2));
+    p.dispose();
+  });
+
+  test('Lịch sử trò chuyện tải lại từ máy chủ', () async {
+    final (p, server) = await signedIn();
+    server.ai['/api/ai/history'] = (_) => {
+          'messages': [
+            {'role': 'user', 'text': 'tổng quan', 'tools': [], 'actions': []},
+            {
+              'role': 'assistant',
+              'text': 'Tháng này ổn',
+              'tools': ['get_overview'],
+              'actions': [
+                {
+                  'type': 'show_report',
+                  'data': {'key': 'x'}
+                }
+              ]
+            },
+          ]
+        };
+    final h = await AiRepository(p).history();
+    expect(h.map((m) => (m.fromUser, m.reply.reply)), [(true, 'tổng quan'), (false, 'Tháng này ổn')]);
+    expect(h.last.reply.actions.single.type, 'show_report');
+    expect(h.last.reply.toolsUsed, ['get_overview']);
     p.dispose();
   });
 

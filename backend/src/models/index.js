@@ -9,4 +9,5 @@ module.exports = {
   RefreshToken: require('./RefreshToken'),
   PaymentRequest: require('./PaymentRequest'),
   BankEvent: require('./BankEvent'),
+  ChatMessage: require('./ChatMessage'),
 };

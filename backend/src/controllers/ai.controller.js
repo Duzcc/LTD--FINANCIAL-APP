@@ -5,6 +5,9 @@ const requestId = (req) => req.get('x-request-id');
 module.exports = {
   status: async (_req, res) => res.json(await ai.status()),
   chat: async (req, res) => res.json(await ai.chat(req.user, req.body, requestId(req))),
+  chatStream: (req, res) => ai.chatStream(req.user, req.body, requestId(req), res),
+  history: async (req, res) => res.json(await ai.history(req.user)),
+  clearHistory: async (req, res) => res.json(await ai.clearHistory(req.user)),
   categorize: async (req, res) => res.json(await ai.categorize(req.user, req.body, requestId(req))),
   parse: async (req, res) => res.json(await ai.parse(req.user, req.body, requestId(req))),
   forecast: async (req, res) => res.json(await ai.forecast(req.user, requestId(req))),

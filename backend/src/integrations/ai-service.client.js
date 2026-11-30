@@ -19,10 +19,15 @@ function clientError(status, data) {
   return new ApiError(status, message, 'AI_BAD_REQUEST');
 }
 
-async function request(path, { method = 'POST', body, form, requestId } = {}) {
-  if (!enabled()) throw new AiUnavailableError('Chưa cấu hình AI_SERVICE_URL.');
+function headersFor(requestId) {
   const headers = { 'x-request-id': requestId || crypto.randomUUID().slice(0, 12) };
   if (config.aiService.key) headers['x-api-key'] = config.aiService.key;
+  return headers;
+}
+
+async function request(path, { method = 'POST', body, form, requestId } = {}) {
+  if (!enabled()) throw new AiUnavailableError('Chưa cấu hình AI_SERVICE_URL.');
+  const headers = headersFor(requestId);
   let payload = form;
   if (!form && body !== undefined) {
     headers['content-type'] = 'application/json';
@@ -42,8 +47,31 @@ async function request(path, { method = 'POST', body, form, requestId } = {}) {
   return data;
 }
 
+// đọc từng sự kiện "data: {...}" của luồng SSE và chuyển cho onEvent
+async function stream(path, body, onEvent, { requestId } = {}) {
+  if (!enabled()) throw new AiUnavailableError('Chưa cấu hình AI_SERVICE_URL.');
+  const res = await fetch(config.aiService.url + path, {
+    method: 'POST',
+    headers: { ...headersFor(requestId), 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(config.aiService.timeoutMs),
+  }).catch((e) => {
+    throw new AiUnavailableError(undefined, e);
+  });
+  if (!res.ok) throw new AiUnavailableError(undefined, new Error(`HTTP ${res.status}`));
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for await (const chunk of res.body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    const parts = buffer.split('\n\n');
+    buffer = parts.pop();
+    for (const part of parts) if (part.startsWith('data: ')) onEvent(JSON.parse(part.slice(6)));
+  }
+}
+
 module.exports = {
   enabled,
+  stream,
   health: () => request('/health', { method: 'GET' }),
   categorize: (body, o) => request('/v1/categorize', { body, ...o }),
   parse: (body, o) => request('/v1/parse', { body, ...o }),

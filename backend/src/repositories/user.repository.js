@@ -9,6 +9,7 @@ const {
   RefreshToken,
   PaymentRequest,
   BankEvent,
+  ChatMessage,
 } = require('../models');
 
 const OWNED_MODELS = [
@@ -21,6 +22,7 @@ const OWNED_MODELS = [
   RefreshToken,
   PaymentRequest,
   BankEvent,
+  ChatMessage,
 ];
 
 const findById = (id) => User.findById(id);

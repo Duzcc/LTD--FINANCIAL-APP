@@ -30,6 +30,23 @@ function startStub() {
       actions: [{ type: 'create_transaction', data: { amount: 1 } }],
     }),
   );
+  s.post('/v1/chat/stream', (_q, r) => {
+    r.set('content-type', 'text/event-stream');
+    const ev = (e) => r.write(`data: ${JSON.stringify(e)}\n\n`);
+    ev({ type: 'step', text: 'Đang xem tổng quan thu chi' });
+    for (const w of ['Tháng', ' này', ' ổn']) ev({ type: 'delta', text: w });
+    ev({
+      type: 'done',
+      reply: 'Tháng này ổn',
+      provider: 'rules',
+      toolsUsed: ['get_overview'],
+      actions: [
+        { type: 'show_report', data: { key: 'x' } },
+        { type: 'create_transaction', data: { amount: 1 } },
+      ],
+    });
+    r.end();
+  });
   s.post('/v1/categorize', (q, r) =>
     r.json({
       predictions: [{ categoryId: q.body.categories[0].id, probability: 0.9 }],
@@ -172,6 +189,60 @@ test('chat lùi về trợ lý luật khi AI service sập', { skip: e2e }, asyn
   assert.equal(r.status, 200);
   assert.equal(r.body.source, 'rules');
   assert.ok(r.body.reply.length > 0);
+});
+
+const sse = (r) =>
+  r.buffer(true).parse((res, cb) => {
+    let text = '';
+    res.on('data', (c) => (text += c));
+    res.on('end', () => cb(null, text));
+  });
+const eventsOf = (body) =>
+  body
+    .split('\n\n')
+    .filter((p) => p.startsWith('data: '))
+    .map((p) => JSON.parse(p.slice(6)));
+
+test('chat stream gửi từng bước, từng chữ và lưu lịch sử', { skip: e2e }, async () => {
+  await auth(api().delete('/api/ai/history'));
+  const r = await sse(
+    auth(api().post('/api/ai/chat/stream')).send({ messages: [{ role: 'user', content: 'tổng quan' }] }),
+  );
+  assert.equal(r.status, 200);
+  assert.match(r.headers['content-type'], /text\/event-stream/);
+  const events = eventsOf(r.body);
+  assert.deepEqual(
+    events.map((e) => e.type),
+    ['step', 'delta', 'delta', 'delta', 'done'],
+  );
+  assert.equal(events.at(-1).reply, 'Tháng này ổn');
+  const h = await auth(api().get('/api/ai/history'));
+  assert.deepEqual(
+    h.body.messages.map((m) => [m.role, m.text]),
+    [
+      ['user', 'tổng quan'],
+      ['assistant', 'Tháng này ổn'],
+    ],
+  );
+  // đề xuất ghi giao dịch đã qua thì không lưu lại
+  assert.deepEqual(
+    h.body.messages[1].actions.map((a) => a.type),
+    ['show_report'],
+  );
+  await auth(api().delete('/api/ai/history'));
+  assert.equal((await auth(api().get('/api/ai/history'))).body.messages.length, 0);
+});
+
+test('chat stream lùi về trợ lý luật khi AI service sập', { skip: e2e }, async () => {
+  mode = 'down';
+  const r = await sse(
+    auth(api().post('/api/ai/chat/stream')).send({ messages: [{ role: 'user', content: 'tổng quan' }] }),
+  );
+  mode = 'ok';
+  const events = eventsOf(r.body);
+  assert.equal(events.at(-1).type, 'done');
+  assert.equal(events.at(-1).source, 'rules');
+  assert.equal((await auth(api().post('/api/ai/chat/stream')).send({ messages: [] })).status, 400);
 });
 
 test('E2E với AI service thật', { skip: !e2e }, async () => {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -40,7 +41,9 @@ class AiRepository {
     return remote.confidence >= local.confidence ? (remote, true) : (local, false);
   }
 
-  Future<AssistantReply> chat(List<Map<String, String>> history) async {
+  /// onText nhận từng chữ khi máy chủ trả lời dần, onStep là việc trợ lý đang làm.
+  Future<AssistantReply> chat(List<Map<String, String>> history,
+      {void Function(String)? onStep, void Function(String)? onText}) async {
     final question = history.lastWhere((m) => m['role'] == 'user')['content']!;
     final reminder = ReminderParser().parse(question);
     if (reminder != null) {
@@ -50,16 +53,62 @@ class AiRepository {
       ]);
     }
     if (remoteAvailable) {
-      final r = await p
-          // mô hình chạy trên máy (Ollama) trả lời chậm hơn các API khác
-          .aiRequest('POST', '/chat', body: {'messages': history}, timeout: const Duration(seconds: 60))
-          .then(AssistantReply.fromJson)
-          .orNullOnApiError();
+      final r = (onText == null ? null : await _stream(history, onStep, onText)) ??
+          await p
+              // mô hình chạy trên máy (Ollama) trả lời chậm hơn các API khác
+              .aiRequest('POST', '/chat', body: {'messages': history}, timeout: const Duration(seconds: 60))
+              .then(AssistantReply.fromJson)
+              .orNullOnApiError();
       if (r != null && r.reply.isNotEmpty && (r.source != 'rules' || r.actions.isNotEmpty)) {
         return r;
       }
     }
     return LocalAssistant(p).reply(question);
+  }
+
+  Future<AssistantReply?> _stream(
+      List<Map<String, String>> history, void Function(String)? onStep, void Function(String) onText) async {
+    // máy chủ báo lỗi (bản cũ chưa có luồng) thì hỏi lại kiểu một lần;
+    // mất mạng hay treo thì hỏi lại cũng vô ích, trả câu rỗng để trả lời bằng dữ liệu trên máy
+    const giveUp = AssistantReply('', 'network');
+    try {
+      await for (final e
+          in p.aiStream('/chat/stream', body: {'messages': history}).timeout(const Duration(seconds: 60))) {
+        switch (e['type']) {
+          case 'step':
+            onStep?.call('${e['text']}');
+          case 'delta':
+            onText('${e['text']}');
+          case 'done':
+            return AssistantReply.fromJson(e);
+        }
+      }
+    } on ApiException catch (e) {
+      return e.isNetwork ? giveUp : null;
+    } on TimeoutException {
+      return giveUp;
+    } on FormatException {
+      return null;
+    }
+    return null;
+  }
+
+  /// Cuộc trò chuyện đã lưu trên máy chủ, mở lại màn hình vẫn còn.
+  Future<List<({bool fromUser, AssistantReply reply})>> history() async {
+    if (!remoteAvailable) return const [];
+    final j = await p.aiRequest('GET', '/history', pushFirst: false).orNullOnApiError();
+    return [
+      for (final m in (j?['messages'] as List? ?? const []))
+        if (m is Map)
+          (
+            fromUser: m['role'] == 'user',
+            reply: AssistantReply.fromJson({...m.cast<String, dynamic>(), 'reply': m['text'], 'toolsUsed': m['tools']})
+          )
+    ];
+  }
+
+  Future<void> clearHistory() async {
+    if (remoteAvailable) await p.aiRequest('DELETE', '/history', pushFirst: false).orNullOnApiError();
   }
 
   Future<ServerInsights?> insights() async {

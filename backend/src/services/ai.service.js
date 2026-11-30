@@ -6,6 +6,7 @@ const { buildSnapshot, labeledHistory } = require('../domain/snapshot');
 const { financialContext, rulesReply } = require('../domain/financial-context');
 const validate = require('../validators/ai.validator');
 const { localIso } = require('../utils/time');
+const { ChatMessage } = require('../models');
 
 const SERVICE_FEATURES = ['chat', 'categorize', 'parse', 'forecast', 'anomalies', 'budgets', 'search', 'receipts'];
 
@@ -35,6 +36,24 @@ async function chatWithLlm(messages, context) {
   return { reply, source: 'llm', model: config.ai.model, actions: [] };
 }
 
+// thẻ báo cáo, danh sách giao dịch thì mở lại vẫn xem được; đề xuất ghi, đặt nhắc đã qua thì không hiện lại
+const KEPT_ACTIONS = new Set(['show_report', 'show_transactions']);
+
+async function remember(user, messages, r) {
+  // lưu lịch sử lỗi thì vẫn trả lời bình thường, chỉ mất lượt này khi mở lại
+  await ChatMessage.insertMany([
+    { user: user._id, role: 'user', text: messages[messages.length - 1].content },
+    {
+      user: user._id,
+      role: 'assistant',
+      text: String(r.reply || '').slice(0, 4000),
+      tools: r.toolsUsed || [],
+      actions: (r.actions || []).filter((a) => KEPT_ACTIONS.has(a?.type)),
+    },
+  ]).catch((e) => console.warn(`save chat failed: ${e.message}`));
+  return r;
+}
+
 async function chat(user, body, requestId) {
   const messages = validate.chatMessages(body.messages);
   const state = await ledger.loadState(user._id);
@@ -44,9 +63,61 @@ async function chat(user, body, requestId) {
       return null;
     });
     if (r)
-      return { reply: r.reply, source: 'ai-service', provider: r.provider, toolsUsed: r.toolsUsed, actions: r.actions };
+      return remember(user, messages, {
+        reply: r.reply,
+        source: 'ai-service',
+        provider: r.provider,
+        toolsUsed: r.toolsUsed,
+        actions: r.actions,
+      });
   }
-  return chatWithLlm(messages, financialContext(state, user));
+  return remember(user, messages, await chatWithLlm(messages, financialContext(state, user)));
+}
+
+async function chatStream(user, body, requestId, res) {
+  const messages = validate.chatMessages(body.messages);
+  const state = await ledger.loadState(user._id);
+  res.set({
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache',
+    'x-accel-buffering': 'no',
+  });
+  res.flushHeaders();
+  const send = (e) => res.write(`data: ${JSON.stringify(e)}\n\n`);
+  let result = null;
+  if (aiService.enabled()) {
+    await aiService
+      .stream(
+        '/v1/chat/stream',
+        { snapshot: buildSnapshot(state, user), messages },
+        (e) => {
+          if (e.type !== 'done') return send(e);
+          const { reply, provider, toolsUsed, actions } = e;
+          result = { reply, source: 'ai-service', provider, toolsUsed, actions };
+        },
+        { requestId },
+      )
+      .catch((e) => console.warn(`ai stream failed: ${e.message}`));
+  }
+  // AI service không chạy thì trả lời bằng cách cũ, gửi cả câu một lần
+  if (!result) {
+    result = await chatWithLlm(messages, financialContext(state, user));
+    send({ type: 'delta', text: result.reply });
+  }
+  send({ type: 'done', ...(await remember(user, messages, result)) });
+  res.end();
+}
+
+async function history(user) {
+  const docs = await ChatMessage.find({ user: user._id }).sort({ _id: -1 }).limit(60).lean();
+  return {
+    messages: docs.reverse().map((d) => ({ role: d.role, text: d.text, tools: d.tools, actions: d.actions })),
+  };
+}
+
+async function clearHistory(user) {
+  await ChatMessage.deleteMany({ user: user._id });
+  return { ok: true };
 }
 
 async function categorize(user, body, requestId) {
@@ -137,6 +208,9 @@ async function receiptFromImage(user, body, requestId) {
 module.exports = {
   status,
   chat,
+  chatStream,
+  history,
+  clearHistory,
   categorize,
   parse,
   forecast,

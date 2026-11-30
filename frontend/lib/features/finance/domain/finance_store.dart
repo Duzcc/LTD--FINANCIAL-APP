@@ -9,5 +9,6 @@ abstract interface class FinanceStore implements LedgerQueries {
   T cached<T>(T Function() build);
   Future<Map<String, dynamic>> aiRequest(String method, String path,
       {Object? body, bool pushFirst = true, Duration? timeout});
+  Stream<Map<String, dynamic>> aiStream(String path, {Object? body});
   Future<Map<String, dynamic>> bankRequest(String method, String path, {Object? body});
 }

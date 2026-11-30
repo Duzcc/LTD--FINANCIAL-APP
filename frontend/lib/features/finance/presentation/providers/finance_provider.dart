@@ -639,6 +639,13 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
           offlineMessage: 'Đăng nhập để dùng đầy đủ tính năng Trợ lý AI.');
 
   @override
+  Stream<Map<String, dynamic>> aiStream(String path, {Object? body}) async* {
+    if (session == null) throw const ApiException(0, 'OFFLINE', 'Đăng nhập để dùng đầy đủ tính năng Trợ lý AI.');
+    if (pendingChanges > 0) await syncNow(pull: false);
+    yield* _client.events('/ai$path', body: body);
+  }
+
+  @override
   Future<Map<String, dynamic>> bankRequest(String method, String path, {Object? body}) =>
       _signedInRequest(method, '/bank$path',
           body: body, pushFirst: true, offlineMessage: 'Đăng nhập để tự động ghi nhận chuyển khoản.');

@@ -43,14 +43,40 @@ class ApiClient {
     return u;
   }
 
-  Future<Map<String, dynamic>> send(String method, String baseUrl, String path,
-      {Object? body, String? token, Duration? timeout}) async {
+  static Uri _uri(String baseUrl, String path) {
     final uri = Uri.parse('${normalize(baseUrl)}/api$path');
     const localHosts = {'localhost', '127.0.0.1', '::1', '10.0.2.2'};
     if (!kDebugMode && uri.scheme != 'https' && !localHosts.contains(uri.host.toLowerCase())) {
       throw const ApiException(0, 'HTTPS_REQUIRED', 'Máy chủ phải sử dụng HTTPS để bảo vệ thông tin đăng nhập.');
     }
-    final request = http.Request(method, uri);
+    return uri;
+  }
+
+  /// Nhận luồng sự kiện "data: {...}" (SSE) để hiện câu trả lời dần dần.
+  Stream<Map<String, dynamic>> events(String baseUrl, String path, {Object? body, String? token}) async* {
+    final request = http.Request('POST', _uri(baseUrl, path));
+    request.headers['Accept'] = 'text/event-stream';
+    request.headers['Content-Type'] = 'application/json; charset=utf-8';
+    if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    request.body = jsonEncode(body);
+    final http.StreamedResponse response;
+    try {
+      response = await _client.send(request).timeout(timeout);
+    } on Exception {
+      throw const ApiException(0, 'NETWORK', 'Không có kết nối mạng. Vui lòng kiểm tra và thử lại.');
+    }
+    if (response.statusCode >= 400) {
+      await response.stream.drain<void>();
+      throw ApiException(response.statusCode, 'HTTP_${response.statusCode}', 'Có lỗi xảy ra (mã ${response.statusCode}).');
+    }
+    await for (final line in response.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+      if (line.startsWith('data: ')) yield (jsonDecode(line.substring(6)) as Map).cast<String, dynamic>();
+    }
+  }
+
+  Future<Map<String, dynamic>> send(String method, String baseUrl, String path,
+      {Object? body, String? token, Duration? timeout}) async {
+    final request = http.Request(method, _uri(baseUrl, path));
     request.headers['Accept'] = 'application/json';
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
     if (body != null) {

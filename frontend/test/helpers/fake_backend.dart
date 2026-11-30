@@ -33,6 +33,8 @@ class FakeBackend {
 
   final ai = <String, Map<String, dynamic> Function(Map<String, dynamic>)>{};
   final aiCalls = <String>[];
+  // trả về luồng SSE nguyên văn cho các đường dẫn trả lời dần
+  final aiStreams = <String, String>{};
 
   String token = 'tok';
   String refreshToken = 'r0';
@@ -111,6 +113,11 @@ class FakeBackend {
         }
         if (path.startsWith('/api/ai/')) {
           aiCalls.add(path);
+          final raw = aiStreams[path];
+          if (raw != null) {
+            return http.Response.bytes(utf8.encode(raw), 200,
+                headers: {'content-type': 'text/event-stream; charset=utf-8'});
+          }
           final handler = ai[path];
           if (handler == null) {
             return json({

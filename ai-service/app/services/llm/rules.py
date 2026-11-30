@@ -156,6 +156,11 @@ INTENTS: list[tuple[str, str]] = [
     (r"\b(lam duoc gi|giup duoc gi|ban la ai|huong dan|tinh nang|cach (them|tao|xoa|sua|dung|xuat|quet))\b", "help"),
     (r"\b(xu huong|so sanh|bien dong|qua cac thang|cac thang|phan tich chi tieu|bao cao)\b", "trend"),
     (r"\b(so du|con bao nhieu tien|tong tai san)\b", "balance"),
+    (
+        r"\b(dinh ky|co dinh|thue bao|goi dang ky|subscription|lap lai|tra hang thang|dong hang thang|"
+        r"hang thang phai)\b",
+        "recurring",
+    ),
     (r"\b(canh bao|can chu y|rui ro|nguy co|bao dong|co van de|dang lo)\b", "alerts"),
     (
         r"\b(duoc chi|nen chi|chi duoc|chi toi da|goi y chi tieu|de xuat chi tieu|ke hoach chi tieu|nen tieu|"
@@ -301,6 +306,19 @@ def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
         tag = {"danger": "Nguy cơ", "warning": "Chú ý", "info": "Lưu ý"}
         lines = [f"• {tag[x['level']]}: {x['text']}" for x in r["alerts"][:6]]
         return f"Có {r['count']} điểm cần chú ý:\n" + "\n".join(lines), ["spending_alerts"]
+    if intent == "recurring":
+        r = kit.recurring_expenses()
+        if "note" in r:
+            return r["note"], ["recurring_expenses"]
+        lines = [
+            f"• {x['name']}: {_vnd(x['amount'])} {x['repeat']}, lần tới {x['next'][8:10]}/{x['next'][5:7]}"
+            + (f" (còn {x['days_until']} ngày)" if x["days_until"] <= 7 else "")
+            for x in r["items"][:6]
+        ]
+        return (
+            f"Bạn có {len(r['items'])} khoản chi định kỳ, tổng khoảng {_vnd(r['total_per_month'])} mỗi tháng:\n"
+            + "\n".join(lines)
+        ), ["recurring_expenses"]
     if intent == "habits":
         r = kit.spending_habits()
         if not r["count"]:

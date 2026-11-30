@@ -34,6 +34,22 @@ class SessionClient {
     }
   }
 
+  Stream<Map<String, dynamic>> events(String path, {Object? body}) async* {
+    final sent = session();
+    try {
+      yield* api.events(sent?.baseUrl ?? serverUrl(), path, body: body, token: sent?.token);
+    } on ApiException catch (e) {
+      // hết phiên thì báo ngay từ đầu luồng, xin phiên mới rồi mở lại
+      if (!e.isUnauthorized || sent?.refreshToken == null) rethrow;
+      if (identical(session(), sent)) {
+        await (_refreshing ??= _refresh(sent!).whenComplete(() => _refreshing = null));
+      }
+      final next = session();
+      if (next == null) rethrow;
+      yield* api.events(next.baseUrl, path, body: body, token: next.token);
+    }
+  }
+
   Future<void> _refresh(AccountSession current) async {
     final r = await api.send('POST', current.baseUrl, '/auth/refresh', body: {'refreshToken': current.refreshToken});
     await onRefreshed(current.withToken(r['token'] as String, refresh: r['refreshToken'] as String?));
