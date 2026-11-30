@@ -60,7 +60,7 @@ sequenceDiagram
   else Email đã xác minh
     BE->>DB: Lưu hash token và thời hạn
     BE->>Mail: Gửi liên kết đặt lại
-    Mail-->>U: Email có nút HTTPS chuyển sang app deep link
+    Mail-->>U: Email có nút mở ứng dụng qua Android intent filter
   end
   U->>App: Bấm xác nhận trong email
   App->>BE: POST /api/auth/reset-password/validate
@@ -74,7 +74,7 @@ sequenceDiagram
 
 Token chỉ bị tiêu thụ khi form đổi mật khẩu được gửi thành công. Phản hồi riêng cho email chưa đăng ký giúp người dùng sửa địa chỉ nhanh hơn nhưng cũng cho phép suy đoán email nào có tài khoản; với dịch vụ công khai, nên cân nhắc dùng phản hồi chung.
 
-Nút email dùng URL HTTPS công khai để mở ứng dụng qua Android App Links; ở môi trường emulator, debug manifest cũng nhận URL `http://10.0.2.2:3000/api/auth/open-app/`. App gửi token lên backend bằng POST rồi tự chuyển tới màn hình đăng nhập hoặc đặt lại mật khẩu. Trang bridge chỉ là dự phòng và không tự tiêu thụ token.
+Trong development Android, email dùng URL `http://10.0.2.2:3000/api/auth/open-app/...`; intent filter của Android mở thẳng ứng dụng, không qua trang web. Production email dùng scheme `financeapp://`. App gửi token lên backend bằng POST rồi tự chuyển tới màn hình đăng nhập hoặc đặt lại mật khẩu.
 
 ## Luồng "nhập nhanh"
 

@@ -47,20 +47,18 @@ async function send(to, subject, text, html, devLabel, link) {
   return true;
 }
 
-function actionEmail(name, purpose, buttonLabel, appLink, webLink, emailLink) {
-  const text = `Xin chào ${name},\n\n${purpose}\n\n${buttonLabel}: ${emailLink}\n\nNếu ứng dụng không tự mở, mở ứng dụng: ${appLink}\nHoặc tiếp tục trên trình duyệt:\n${webLink}`;
-  const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(buttonLabel)}</title></head><body style="font-family:Arial,sans-serif;line-height:1.6;color:#202124"><main style="max-width:560px;margin:32px auto;padding:24px"><p>Xin chào ${escapeHtml(name)},</p><p>${escapeHtml(purpose)}</p><p style="margin:28px 0"><a href="${escapeHtml(emailLink)}" style="background:#16834a;border-radius:8px;color:#fff;display:inline-block;padding:12px 20px;text-decoration:none;font-weight:bold">${escapeHtml(buttonLabel)}</a></p><p>Nếu ứng dụng không tự mở, <a href="${escapeHtml(appLink)}">mở ứng dụng</a> hoặc <a href="${escapeHtml(webLink)}">tiếp tục trên trình duyệt</a>.</p><p>Nếu bạn không yêu cầu thao tác này, hãy bỏ qua email.</p></main></body></html>`;
+function actionEmail(name, purpose, buttonLabel, appLink) {
+  const text = `Xin chào ${name},\n\n${purpose}\n\n${buttonLabel}: ${appLink}\n\nNếu bạn không yêu cầu thao tác này, hãy bỏ qua email.`;
+  const html = `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(buttonLabel)}</title></head><body style="font-family:Arial,sans-serif;line-height:1.6;color:#202124"><main style="max-width:560px;margin:32px auto;padding:24px"><p>Xin chào ${escapeHtml(name)},</p><p>${escapeHtml(purpose)}</p><p style="margin:28px 0"><a href="${escapeHtml(appLink)}" style="background:#16834a;border-radius:8px;color:#fff;display:inline-block;padding:12px 20px;text-decoration:none;font-weight:bold">${escapeHtml(buttonLabel)}</a></p><p>Nếu bạn không yêu cầu thao tác này, hãy bỏ qua email.</p></main></body></html>`;
   return { text, html };
 }
 
-const sendResetLink = (email, name, appLink, webLink, emailLink) => {
+const sendResetLink = (email, name, appLink) => {
   const content = actionEmail(
     name,
     `Nhấn nút bên dưới để đặt mật khẩu mới. Liên kết có hiệu lực trong ${config.resetTokenMinutes} phút và chỉ dùng một lần.`,
     'Xác nhận đặt lại mật khẩu',
     appLink,
-    webLink,
-    emailLink,
   );
   return send(
     email,
@@ -68,18 +66,16 @@ const sendResetLink = (email, name, appLink, webLink, emailLink) => {
     content.text,
     content.html,
     'Liên kết đặt lại mật khẩu',
-    emailLink,
+    appLink,
   );
 };
 
-const sendVerificationLink = (email, name, appLink, webLink, emailLink) => {
+const sendVerificationLink = (email, name, appLink) => {
   const content = actionEmail(
     name,
     `Nhấn nút bên dưới để xác minh email và hoàn tất đăng ký. Liên kết có hiệu lực trong ${Math.floor(config.emailVerifyMinutes / 60)} giờ.`,
     'Xác nhận email',
     appLink,
-    webLink,
-    emailLink,
   );
   return send(
     email,
@@ -87,7 +83,7 @@ const sendVerificationLink = (email, name, appLink, webLink, emailLink) => {
     content.text,
     content.html,
     'Liên kết xác minh email',
-    emailLink,
+    appLink,
   );
 };
 

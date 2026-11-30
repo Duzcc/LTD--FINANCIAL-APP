@@ -46,7 +46,7 @@ paths:
     get: { tags: [auth], security: [], summary: Mở trang xác minh (GET không tiêu thụ token), responses: { '200': { description: Trang HTML xác minh } } }
     post: { tags: [auth], security: [], summary: Xác nhận email bằng token một lần, requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/ActionToken' } }, application/x-www-form-urlencoded: { schema: { $ref: '#/components/schemas/ActionToken' } } } }, responses: { '200': { description: Email đã xác minh } } }
   /api/auth/open-app/{action}:
-    get: { tags: [auth], security: [], summary: Chuyển liên kết web từ email sang deep link của ứng dụng, parameters: [{ in: path, name: action, required: true, schema: { type: string, enum: [verify-email, reset-password] } }, { in: query, name: token, required: true, schema: { type: string } }], responses: { '200': { description: Trang chuyển tiếp không tiêu thụ token } } }
+    get: { tags: [auth], security: [], summary: "Link intent Android dùng trong development và cầu nối tương thích; không tiêu thụ token", parameters: [{ in: path, name: action, required: true, schema: { type: string, enum: [verify-email, reset-password] } }, { in: query, name: token, required: true, schema: { type: string } }], responses: { '200': { description: Trang chuyển tiếp không tiêu thụ token nếu hệ điều hành không mở ứng dụng } } }
   /api/auth/resend-verification:
     post: { tags: [auth], security: [], summary: Gửi lại liên kết xác minh, requestBody: { content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } } }, responses: { '200': { description: Nếu cần, liên kết đã được gửi } } }
   /api/auth/forgot-password:

@@ -60,13 +60,11 @@ test('Đăng ký xác minh qua liên kết, đăng nhập trực tiếp, bảo v
   assert.equal(r.headers['cache-control'], 'no-store');
   assert.equal(r.body.token, undefined, 'đăng ký không tự đăng nhập');
   const emailActionLink = new URL(r.body.devLink);
+  assert.equal(emailActionLink.protocol, 'http:');
+  assert.equal(emailActionLink.host, '10.0.2.2:3000');
   assert.equal(emailActionLink.pathname, '/api/auth/open-app/verify-email');
   assert.equal(new URL(r.body.devAppLink).protocol, 'financeapp:');
   const firstToken = emailActionLink.searchParams.get('token');
-  r = await api().get(emailActionLink.pathname + emailActionLink.search);
-  assert.equal(r.status, 200);
-  assert.match(r.text, /window\.location\.replace/);
-  assert.match(r.text, /financeapp:\/\/auth\/verify-email/);
   assert.equal((await api().get(`/api/auth/verify-email?token=${firstToken}`)).status, 200);
   assert.equal((await api().get(`/api/auth/verify-email?token=${firstToken}`)).status, 200);
   assert.equal(
@@ -464,7 +462,11 @@ test('Đổi mật khẩu, quên mật khẩu, đăng xuất thu hồi token', a
   assert.equal(r.status, 200);
   assert.equal(r.body.registered, true);
   assert.equal(r.body.verified, true);
-  const resetToken = new URL(r.body.devLink).searchParams.get('token');
+  const resetLink = new URL(r.body.devLink);
+  assert.equal(resetLink.protocol, 'http:');
+  assert.equal(resetLink.host, '10.0.2.2:3000');
+  assert.equal(resetLink.pathname, '/api/auth/open-app/reset-password');
+  const resetToken = resetLink.searchParams.get('token');
   r = await api().post('/api/auth/reset-password/validate').send({ token: resetToken });
   assert.equal(r.status, 200);
   assert.equal(r.body.valid, true);

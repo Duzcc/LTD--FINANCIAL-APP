@@ -1,6 +1,5 @@
 const auth = require('../services/auth.service');
 const validate = require('../validators/auth.validator');
-const config = require('../config');
 const { badRequest } = require('../utils/errors');
 
 const escapeHtml = (value) =>
@@ -29,11 +28,9 @@ function resetPage(token, error = '') {
 
 function openAppPage(action, token) {
   const appLink = `financeapp://auth/${action}?token=${encodeURIComponent(token)}`;
-  const base = config.publicUrl || `http://localhost:${config.port}`;
-  const webLink = `${base}/api/auth/${action}?token=${encodeURIComponent(token)}`;
   return page(
     'Đang mở ứng dụng',
-    `<p>Đang mở ứng dụng Quản lý chi tiêu…</p><p><a href="${escapeHtml(appLink)}">Mở ứng dụng</a></p><p>Nếu chưa cài ứng dụng, <a href="${escapeHtml(webLink)}">tiếp tục trên trình duyệt</a>.</p><script>window.location.replace(${JSON.stringify(appLink)});</script>`,
+    `<p>Đang mở ứng dụng Quản lý chi tiêu…</p><p><a href="${escapeHtml(appLink)}">Mở ứng dụng</a></p><script>window.location.replace(${JSON.stringify(appLink)});</script>`,
     `<meta http-equiv="refresh" content="0;url=${escapeHtml(appLink)}">`,
   );
 }

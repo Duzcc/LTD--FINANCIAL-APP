@@ -67,7 +67,8 @@ Thời hạn xác minh mặc định là `1440` phút (`24` giờ), cấu hình 
 Có, đối với thao tác xác minh thực sự:
 
 - Mở trang `GET /api/auth/verify-email?token=...` chỉ hiển thị trang xác nhận; GET này không tiêu thụ token.
-- Ứng dụng gửi token bằng `POST /api/auth/verify-email` khi xử lý liên kết deep link. Trang trình duyệt cũng gửi POST khi bấm xác nhận.
+- Trên môi trường phát triển Android, nút email dùng `http://10.0.2.2:3000/api/auth/open-app/:action`; Android intent filter chuyển link thẳng vào app, rồi app gửi token bằng POST. Production vẫn dùng scheme `financeapp`.
+- Trang trình duyệt cũ cũng gửi POST khi bấm xác nhận; endpoint cầu nối `/api/auth/open-app/:action` được giữ để tương thích.
 - Backend chỉ cập nhật user chưa xác minh, token còn hạn và hash khớp; đồng thời xóa hash/thời hạn khỏi user. POST dùng lại token sẽ bị từ chối.
 - Nếu bấm **Gửi lại liên kết xác minh**, token mới thay thế token cũ.
 
@@ -76,8 +77,8 @@ Có, đối với thao tác xác minh thực sự:
 ### Gửi email
 
 - Có thể cấu hình SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`) hoặc Brevo (`BREVO_API_KEY`).
-- Development không cấu hình mail: backend in liên kết kiểm tra ra log và có thể trả `devLink` cho ứng dụng.
-- Production yêu cầu mail đã cấu hình và `PUBLIC_URL` bắt đầu bằng `https://`; thiếu cấu hình thì thao tác dừng bằng lỗi `503`.
+- Development không cấu hình mail: backend in liên kết mở app ra log và có thể trả `devLink` cho ứng dụng.
+- Production yêu cầu mail đã cấu hình; thiếu cấu hình thì thao tác dừng bằng lỗi `503`. `PUBLIC_URL` vẫn dùng cho webhook và trang liên kết cũ.
 - Gửi lại xác minh cho email không tồn tại/đã xác minh trả thông báo chung. Riêng người dùng chưa xác minh mới được cấp token mới.
 
 ## 3. Đăng nhập và phiên làm việc
@@ -121,6 +122,7 @@ Collection refresh token có unique index theo user. Vì vậy đăng nhập ở
    - Có tài khoản nhưng chưa xác minh: yêu cầu xác minh email trước.
    - Có tài khoản đã xác minh: tạo reset token và gửi email.
 3. Reset token là 32 byte ngẫu nhiên; database lưu SHA-256, mặc định có hạn `15` phút (`RESET_TOKEN_MINUTES`).
+   Nút trong email mở trực tiếp ứng dụng qua Android intent filter ở development hoặc scheme `financeapp` ở production.
 4. Ứng dụng kiểm tra token qua `POST /api/auth/reset-password/validate`; việc kiểm tra này không tiêu thụ token.
 5. Người dùng nhập mật khẩu mới và xác nhận; ứng dụng gửi `POST /api/auth/reset-password`.
 6. Backend kiểm tra lại token/hạn dùng và mật khẩu. Khi cập nhật thành công, backend xóa reset token, cập nhật bcrypt hash, reset bộ đếm đăng nhập sai và thu hồi mọi refresh session.
@@ -215,7 +217,7 @@ Tất cả đường dẫn dưới đây có tiền tố `/api/auth`.
 | `POST` | `/reset-password/validate` | Không, cần token email | Kiểm tra link, chưa tiêu thụ token |
 | `POST` | `/reset-password` | Không, cần token email | Đổi mật khẩu và tiêu thụ token |
 | `GET` | `/verify-email`, `/reset-password` | Không, cần token trong query | Trang HTML trung gian; GET chưa thực hiện thao tác cuối |
-| `GET` | `/open-app/:action` | Không, cần token trong query | Mở app/deep link hoặc trang web |
+| `GET` | `/open-app/:action` | Không, cần token trong query | Cầu nối tương thích cho email cũ; email mới mở app trực tiếp |
 | `GET` | `/me` | Có | Đọc user hiện tại |
 | `PUT` | `/me` | Có | Cập nhật profile (tên, tiền tệ, ẩn số dư, tỷ giá) |
 | `PUT` | `/change-password` | Có | Đổi mật khẩu khi biết mật khẩu cũ |
@@ -224,7 +226,7 @@ Tất cả đường dẫn dưới đây có tiền tố `/api/auth`.
 
 ## 12. Lưu ý bảo mật khi đọc implementation
 
-1. **Token trong URL:** email dùng `GET /api/auth/open-app/:action?token=...`. `morgan` loại log GET cho trang `/verify-email` và `/reset-password`, nhưng không loại rõ route `/open-app`; access log của môi trường có thể ghi URL chứa token. Nên hạn chế quyền đọc log và cân nhắc che query token khi triển khai.
+1. **Token trong URL:** liên kết email chứa token trong query string; endpoint `GET /api/auth/open-app/:action?token=...` có thể được ghi trong access log. Nên hạn chế quyền đọc log và cân nhắc che query token khi triển khai.
 2. **Email enumeration:** login dùng thông báo chung cho email/mật khẩu sai; resend verification cũng trả thông báo chung. Riêng forgot-password hiện trả kết quả phân biệt tài khoản chưa đăng ký/chưa xác minh/đã xác minh.
 3. **Rate-limit nhiều instance:** giới hạn mặc định theo IP/process, không phải kho dùng chung; nếu mở rộng nhiều server nên cấu hình store phân tán và proxy/IP đúng.
 4. **Logout ngoại tuyến:** local session bị xóa, nhưng server-side revocation chỉ xảy ra khi request đến backend.
