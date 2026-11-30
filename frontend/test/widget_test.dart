@@ -66,6 +66,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('budget-search')), 'Ví B');
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Nhà cửa'), 240, scrollable: find.byType(Scrollable).first);
     expect(find.text(money(300000, p.currency)), findsOneWidget);
     expect(find.text(money(200000, p.currency)), findsWidgets);
     expect(find.text(money(100000, p.currency)), findsNothing);
@@ -89,12 +90,55 @@ void main() {
     p.dispose();
   });
 
-  testWidgets('Bộ chọn khoảng thời gian chỉ có trong form tạo mục tiêu', (tester) async {
+  testWidgets('Bộ lọc thời gian có trên màn ngân sách', (tester) async {
     final p = FinanceProvider();
     await tester.pumpWidget(ChangeNotifierProvider.value(
         value: p, child: MaterialApp(theme: AppTheme.lightTheme, home: const BudgetsScreen())));
     await tester.pumpAndSettle();
-    expect(find.text('Khoảng thời gian'), findsNothing);
+    expect(find.byKey(const ValueKey('budget-time-filter')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('budget-time-filter')));
+    await tester.pumpAndSettle();
+    expect(find.byType(DateRangePickerDialog), findsOneWidget);
+    Navigator.of(tester.element(find.byType(DateRangePickerDialog))).pop();
+    await tester.pumpAndSettle();
+    p.dispose();
+  });
+
+  testWidgets('Mục tiêu ở các khoảng con cùng tháng vẫn cùng hiện trong bộ lọc tháng', (tester) async {
+    final p = FinanceProvider();
+    final now = DateTime.now();
+    final monthStart = DateTime(now.year, now.month);
+    final midMonth = DateTime(now.year, now.month, 15);
+    final secondStart = DateTime(now.year, now.month, 16);
+    final monthEnd = DateTime(now.year, now.month + 1, 0);
+    p.saveBudget(MoneyBudget(
+        id: 'food-first-half',
+        categoryId: 'food',
+        month: monthStart,
+        amount: 100000,
+        startDate: monthStart,
+        endDate: midMonth));
+    p.saveBudget(MoneyBudget(
+        id: 'house-second-half',
+        categoryId: 'house',
+        month: monthStart,
+        amount: 200000,
+        startDate: secondStart,
+        endDate: monthEnd));
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: p, child: MaterialApp(theme: AppTheme.lightTheme, home: const BudgetsScreen())));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Ăn uống'), 240, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Ăn uống'), findsOneWidget);
+    expect(find.text('Nhà cửa'), findsOneWidget);
+    p.dispose();
+  });
+
+  testWidgets('Bộ chọn khoảng thời gian vẫn có trong form tạo mục tiêu', (tester) async {
+    final p = FinanceProvider();
+    await tester.pumpWidget(ChangeNotifierProvider.value(
+        value: p, child: MaterialApp(theme: AppTheme.lightTheme, home: const BudgetsScreen())));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Tạo mục tiêu'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tạo mục tiêu'));
