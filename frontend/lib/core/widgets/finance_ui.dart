@@ -193,7 +193,18 @@ class SectionTitle extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(children: [
         Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
-        if (action != null) Flexible(child: TextButton(onPressed: onTap, child: Text(action!))),
+        if (action != null) ...[
+          const SizedBox(width: 8),
+          ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .45),
+              child: TextButton(
+                  style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                      minimumSize: const Size(0, 36),
+                      alignment: Alignment.centerRight),
+                  onPressed: onTap,
+                  child: Text(action!, textAlign: TextAlign.right))),
+        ],
       ]));
 }
 

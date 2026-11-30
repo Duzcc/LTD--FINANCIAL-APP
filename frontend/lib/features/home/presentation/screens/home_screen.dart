@@ -204,26 +204,28 @@ class _ReportCarouselState extends State<ReportCarousel> {
     final previous = p.sumBetween(prevStart, start, income: false);
     final change = previous == 0 ? null : (current - previous) / previous;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 4,
-          children: [
-            const Text('Báo cáo chi tiêu', style: TextStyle(fontWeight: FontWeight.w700)),
-            FittedBox(
-                fit: BoxFit.scaleDown,
-                child: SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    style: const ButtonStyle(
-                        visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                    segments: const [
-                      ButtonSegment(value: true, label: Text('Tuần')),
-                      ButtonSegment(value: false, label: Text('Tháng')),
-                    ],
-                    selected: {weekly},
-                    onSelectionChanged: (v) => setState(() => weekly = v.first))),
-          ]),
+      SizedBox(
+          width: double.infinity,
+          child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
+              children: [
+                const Text('Báo cáo chi tiêu', style: TextStyle(fontWeight: FontWeight.w700)),
+                FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                            visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                        segments: const [
+                          ButtonSegment(value: true, label: Text('Tuần')),
+                          ButtonSegment(value: false, label: Text('Tháng')),
+                        ],
+                        selected: {weekly},
+                        onSelectionChanged: (v) => setState(() => weekly = v.first))),
+              ])),
       const SizedBox(height: 8),
       FittedBox(
           fit: BoxFit.scaleDown,
@@ -385,9 +387,12 @@ class _DebtOverviewState extends State<DebtOverview> {
                 : balance > 0
                     ? 'Cân bằng • bạn đang được nợ'
                     : 'Cân bằng • bạn đang nợ')),
-        Flexible(
+        const SizedBox(width: 8),
+        ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .4),
             child: FittedBox(
                 fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
                 child: Text(money(balance, p.currency),
                     style: TextStyle(
                         fontWeight: FontWeight.w700,

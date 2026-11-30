@@ -108,8 +108,13 @@ class _QuickEntrySheetState extends State<QuickEntrySheet> {
                 const SizedBox(width: 10),
                 const Expanded(
                     child: Text('Nhập nhanh bằng AI', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
-                Flexible(
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .45),
                     child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                            minimumSize: const Size(0, 36)),
                         onPressed: () {
                           final nav = Navigator.of(context);
                           final ctx = nav.context;

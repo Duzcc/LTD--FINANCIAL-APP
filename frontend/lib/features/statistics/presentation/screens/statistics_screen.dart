@@ -171,9 +171,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 Row(
                   children: [
                     Expanded(child: Text(difference >= 0 ? 'Tiết kiệm được' : 'Chi vượt thu')),
-                    Flexible(
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .42),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
                         child: Text(
                           money(difference.abs(), currency),
                           style: TextStyle(

@@ -9,8 +9,8 @@ const escapeHtml = (value) =>
     (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char],
   );
 
-function page(title, content) {
-  return `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><main><h1>${escapeHtml(title)}</h1>${content}</main></html>`;
+function page(title, content, headExtra = '') {
+  return `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${headExtra}<title>${escapeHtml(title)}</title><main><h1>${escapeHtml(title)}</h1>${content}</main></html>`;
 }
 
 function verifyPage(token, error = '') {
@@ -34,6 +34,7 @@ function openAppPage(action, token) {
   return page(
     'Đang mở ứng dụng',
     `<p>Đang mở ứng dụng Quản lý chi tiêu…</p><p><a href="${escapeHtml(appLink)}">Mở ứng dụng</a></p><p>Nếu chưa cài ứng dụng, <a href="${escapeHtml(webLink)}">tiếp tục trên trình duyệt</a>.</p><script>window.location.replace(${JSON.stringify(appLink)});</script>`,
+    `<meta http-equiv="refresh" content="0;url=${escapeHtml(appLink)}">`,
   );
 }
 

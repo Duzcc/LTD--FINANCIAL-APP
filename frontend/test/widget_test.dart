@@ -254,7 +254,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     p.dispose();
   });
-  testWidgets('Tài khoản mở được báo cáo, thông báo, xuất dữ liệu và đăng nhập', (tester) async {
+  testWidgets('Tài khoản giữ cài đặt quản lý cơ bản, ẩn báo cáo/xuất/nhắc nhở và mở đăng nhập', (tester) async {
     final p = FinanceProvider();
     await tester.pumpWidget(ChangeNotifierProvider.value(value: p, child: const MaterialApp(home: AccountScreen())));
     await tester.pumpAndSettle();
@@ -265,10 +265,13 @@ void main() {
       'Giao dịch định kỳ',
       'Khóa ứng dụng bằng PIN',
       'Sao lưu',
+      'Báo cáo thống kê',
+      'Xuất Excel / CSV',
+      'Thông báo nhắc nhở',
     ]) {
       expect(find.text(label), findsNothing, reason: label);
     }
-    for (final label in ['Báo cáo thống kê', 'Xuất Excel / CSV', 'Thông báo nhắc nhở']) {
+    for (final label in ['Cài đặt ví', 'Cài đặt danh mục', 'Đối tượng']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     final login = find.text('Đăng nhập / Đăng ký');
