@@ -11,6 +11,7 @@ mixin LedgerQueries {
   List<RecurringRule> get recurring;
   String get currency;
   Map<String, double> get rates;
+  bool get excludeSavingsFromTotal;
 
   MoneyWallet wallet(String id) => wallets.firstWhere((w) => w.id == id);
 
@@ -56,13 +57,13 @@ mixin LedgerQueries {
   double balanceAt(String id, DateTime end) =>
       entries.where((e) => e.date.isBefore(end)).fold(wallet(id).opening, (sum, e) => sum + walletEffect(e, id));
 
-  Iterable<MoneyWallet> _counted({bool spendableOnly = false}) =>
-      wallets.where((w) => !w.excluded && (!spendableOnly || !w.savings));
+  Iterable<MoneyWallet> _counted({bool? spendableOnly}) =>
+      wallets.where((w) => !w.excluded && (!(spendableOnly ?? excludeSavingsFromTotal) || !w.savings));
 
-  double totalBalance(String unit, {bool spendableOnly = false}) =>
+  double totalBalance(String unit, {bool? spendableOnly}) =>
       _counted(spendableOnly: spendableOnly).where((w) => w.currency == unit).fold(0, (sum, w) => sum + balance(w.id));
 
-  double convertedTotal(String unit, {bool spendableOnly = false}) =>
+  double convertedTotal(String unit, {bool? spendableOnly}) =>
       _counted(spendableOnly: spendableOnly).fold(0, (sum, w) => sum + convert(balance(w.id), w.currency, unit));
 
   int walletReferences(String id) =>

@@ -104,6 +104,7 @@ void main() {
     final storage = await SharedPreferences.getInstance();
     final p = FinanceProvider(storage: storage);
     p.preferences(name: 'Đức', unit: 'VND', hidden: true);
+    p.setExcludeSavingsFromTotal(true);
     p.saveWallet(MoneyWallet(id: 'saving', name: 'Laptop', savings: true, target: 20000000, deadline: DateTime(2027)));
     p.saveEntry(entry('one', EntryKind.income, 300000));
     p.saveEntry(entry('two', EntryKind.expense, 50000));
@@ -118,6 +119,7 @@ void main() {
     expect(restored.budgets.single.amount, 200000);
     expect(restored.displayName, 'Đức');
     expect(restored.hideBalance, true);
+    expect(restored.excludeSavingsFromTotal, true);
     p.dispose();
     restored.dispose();
   });

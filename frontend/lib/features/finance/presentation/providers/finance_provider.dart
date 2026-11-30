@@ -89,6 +89,8 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
   Map<String, double> rates = Map.of(defaultRates);
   String displayName = 'Bạn';
   bool hideBalance = false;
+  @override
+  bool excludeSavingsFromTotal = false;
   bool remindersEnabled = false, debtReminders = true;
   bool budgetAlertsEnabled = true;
   List<int> reminderMinutes = [20 * 60];
@@ -163,6 +165,7 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     displayName = 'Bạn';
     currency = 'VND';
     hideBalance = false;
+    excludeSavingsFromTotal = false;
   }
 
   @override
@@ -239,6 +242,7 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     displayName = j['displayName'] ?? 'Bạn';
     currency = j['currency'] ?? 'VND';
     hideBalance = j['hideBalance'] ?? false;
+    excludeSavingsFromTotal = j['excludeSavingsFromTotal'] == true;
     _changes.restore((j['dirty'] as List?) ?? const []);
     _profileDirty = j['profileDirty'] == true;
     lastSync = DateTime.tryParse('${j['lastSync'] ?? ''}')?.toLocal();
@@ -263,6 +267,7 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
         'displayName': displayName,
         'currency': currency,
         'hideBalance': hideBalance,
+        'excludeSavingsFromTotal': excludeSavingsFromTotal,
         'dirty': _changes.keys,
         'profileDirty': _profileDirty,
         'lastSync': lastSync?.toUtc().toIso8601String(),
@@ -371,6 +376,12 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     hideBalance = hidden ?? hideBalance;
     _markProfile();
     _changed();
+  }
+
+  void setExcludeSavingsFromTotal(bool excluded) {
+    if (excludeSavingsFromTotal == excluded) return;
+    excludeSavingsFromTotal = excluded;
+    _changed(sync: false);
   }
 
   void saveWallet(MoneyWallet value) {
