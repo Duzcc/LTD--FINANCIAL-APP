@@ -12,8 +12,8 @@ const { badRequest, conflict, forbidden, unauthorized, serviceUnavailable, tooMa
 const WRONG_CREDENTIALS = 'Email hoặc mật khẩu không đúng.';
 
 function assertMailConfigured() {
-  if (config.isProduction && (!mailEnabled() || !config.publicUrl || !config.publicUrl.startsWith('https://'))) {
-    throw serviceUnavailable('Máy chủ chưa cấu hình email và PUBLIC_URL để gửi liên kết xác thực.');
+  if (config.isProduction && !mailEnabled()) {
+    throw serviceUnavailable('Máy chủ chưa cấu hình email để gửi liên kết xác thực.');
   }
 }
 
@@ -21,28 +21,32 @@ function actionLink(path, token) {
   return `financeapp://auth/${path}?token=${encodeURIComponent(token)}`;
 }
 
+function emailActionLink(path, token) {
+  if (config.isProduction) return actionLink(path, token);
+
+  const base = config.publicUrl || `http://10.0.2.2:${config.port}`;
+  const url = new URL(base);
+  if (url.hostname === '10.0.2.2' && !url.port) url.port = String(config.port);
+  return `${url.origin}/api/auth/open-app/${path}?token=${encodeURIComponent(token)}`;
+}
+
 function webActionLink(path, token) {
   const base = config.publicUrl || `http://localhost:${config.port}`;
   return `${base}/api/auth/${path}?token=${encodeURIComponent(token)}`;
 }
 
-function emailActionLink(path, token) {
-  const base = config.publicUrl || `http://localhost:${config.port}`;
-  return `${base}/api/auth/open-app/${path}?token=${encodeURIComponent(token)}`;
-}
-
 async function sendActionLink(user, token, path, send) {
   assertMailConfigured();
   const appLink = actionLink(path, token);
+  const emailLink = emailActionLink(path, token);
   const webLink = webActionLink(path, token);
-  const link = emailActionLink(path, token);
-  const sent = await send(user.email, user.name, appLink, webLink, link);
+  const sent = await send(user.email, user.name, emailLink);
   if (!sent && config.isProduction) {
     throw serviceUnavailable('Không gửi được email. Vui lòng kiểm tra cấu hình SMTP hoặc Brevo.');
   }
   return {
     mailEnabled: sent,
-    ...(!sent ? { devLink: link, devAppLink: appLink, devWebLink: webLink } : {}),
+    ...(!sent ? { devLink: emailLink, devAppLink: appLink, devWebLink: webLink } : {}),
   };
 }
 

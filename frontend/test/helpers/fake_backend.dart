@@ -61,7 +61,7 @@ class FakeBackend {
         if (path == '/api/auth/register') {
           return json({
             'message': 'Hãy xác minh email.',
-            'devLink': 'http://10.0.2.2:3000/api/auth/open-app/verify-email?token=testing'
+            'devLink': 'http://10.0.2.2:3000/api/auth/open-app/verify-email?token=testing',
           });
         }
         if (path == '/api/auth/verify-email') {
