@@ -152,7 +152,7 @@ Reset token chỉ được tiêu thụ khi đổi mật khẩu thành công. C�
 
 - Trong **Tài khoản → Bảo mật → Xóa tài khoản**, giao diện yêu cầu nhập lại mật khẩu rồi xác nhận thao tác nguy hiểm.
 - Frontend gửi `DELETE /api/auth/me` với Bearer JWT và mật khẩu.
-- Backend xác minh mật khẩu hiện tại, sau đó xóa user cùng dữ liệu sở hữu: ví, danh mục, đối tượng, giao dịch, ngân sách, giao dịch định kỳ, refresh token, yêu cầu thanh toán và sự kiện ngân hàng.
+- Backend xác minh mật khẩu hiện tại, sau đó xóa user cùng dữ liệu sở hữu: ví, danh mục, đối tượng, giao dịch, ngân sách, refresh token, yêu cầu thanh toán và sự kiện ngân hàng.
 - Thành công: ứng dụng xóa session và dữ liệu local như khi đăng xuất rồi quay về màn đăng nhập.
 
 Đây là xóa vĩnh viễn, không có bước khôi phục trong luồng này. Backend hiện xóa các collection song song, không nằm trong một transaction MongoDB; nếu database gặp lỗi giữa chừng có thể cần kiểm tra trạng thái các collection đã xóa.

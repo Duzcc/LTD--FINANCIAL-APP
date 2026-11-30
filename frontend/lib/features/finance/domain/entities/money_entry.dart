@@ -15,14 +15,12 @@ class MoneyEntry {
       this.dueDate,
       this.excluded = false,
       this.photo,
-      this.recurringId,
       this.adjustment = false});
   final String id, walletId, note;
   final String? destinationId, categoryId, personId;
 
   final String? photo;
 
-  final String? recurringId;
 
   /// Khoản điều chỉnh số dư: thu/chi bù chênh lệch, không có danh mục.
   final bool adjustment;
@@ -39,7 +37,6 @@ class MoneyEntry {
       dueDate: dueDate,
       excluded: excluded,
       photo: clearPhoto ? null : photo ?? this.photo,
-      recurringId: recurringId,
       adjustment: adjustment);
   final EntryKind kind;
   final double amount;
@@ -59,7 +56,6 @@ class MoneyEntry {
         'dueDate': isoUtc(dueDate),
         'excluded': excluded,
         'photo': photo,
-        'recurringId': recurringId,
         'adjustment': adjustment
       };
   factory MoneyEntry.fromJson(Map<String, dynamic> j) => MoneyEntry(
@@ -75,6 +71,5 @@ class MoneyEntry {
       dueDate: parseLocalDate(j['dueDate']),
       excluded: j['excluded'] == true,
       photo: j['photo'],
-      recurringId: j['recurringId'],
       adjustment: j['adjustment'] == true);
 }

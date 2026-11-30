@@ -14,7 +14,6 @@ import 'package:finance_app/features/finance/presentation/providers/finance_prov
 import 'package:finance_app/features/auth/presentation/screens/auth_screen.dart';
 import 'package:finance_app/app/main_screen.dart';
 import 'package:finance_app/features/ai/presentation/screens/insights_screen.dart';
-import 'package:finance_app/features/ai/presentation/screens/receipt_scan_screen.dart';
 import 'package:finance_app/features/ai/presentation/screens/smart_search_screen.dart';
 import 'package:finance_app/features/ai/data/datasources/text_recognizer.dart';
 import 'package:finance_app/features/ai/data/repositories/ai_repository.dart';
@@ -215,17 +214,5 @@ void main() {
     debugPrint(
         'Hóa đơn: ${server.merchant} ${server.total} ${server.date} nguồn=${server.source} tin cậy=${server.confidence}');
 
-    nav.push(MaterialPageRoute<void>(builder: (_) => const ReceiptScanScreen()));
-    await settle(t);
-    await tapText(t, 'Hoặc dán nội dung hóa đơn');
-    await t.enterText(find.byKey(const ValueKey('receipt-text')), ocr.text);
-    await tapText(t, 'Phân tích văn bản');
-    await waitFor(t, find.textContaining('Ghi '), seconds: 30);
-    await shot(t, '16_quet_hoa_don');
-    await t.tap(find.textContaining('Ghi ').last);
-    await settle(t);
-    if (find.text('Vẫn lưu').evaluate().isNotEmpty) await tapText(t, 'Vẫn lưu');
-    await settle(t, 800);
-    expect(p.entries.any((e) => e.amount == 46000), isTrue);
   });
 }

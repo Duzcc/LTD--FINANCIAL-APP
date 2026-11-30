@@ -143,17 +143,6 @@ void main() {
             entry('t', EntryKind.transfer, 300000, wallet: 'cash', dest: 'saving', date: DateTime(2026, 11))),
         returnsNormally);
     expect(p.entries, hasLength(2));
-    p.saveRecurring(RecurringRule(
-        id: 'auto',
-        kind: EntryKind.transfer,
-        amount: 5000000,
-        walletId: 'cash',
-        destinationId: 'saving',
-        note: 'Nạp tiết kiệm',
-        frequency: RepeatFrequency.monthly,
-        startDate: DateTime(2026, 10, 1)));
-    expect(p.runRecurring(now: DateTime(2026, 10, 2)), 0);
-    expect(p.recurringError, contains('Số dư ví Tiền mặt không đủ'));
     await p.flush();
     p.dispose();
   });

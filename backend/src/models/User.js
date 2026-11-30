@@ -15,13 +15,10 @@ const userSchema = new Schema(
     emailVerifyTokenExpires: { type: Date, default: null },
     failedLogins: { type: Number, default: 0 },
     lockUntil: { type: Date, default: null },
-    sepayKeyHash: { type: String, default: null },
-    sepayKeyHint: { type: String, default: null },
     rates: { type: Map, of: Number, default: undefined },
   },
   { timestamps: true },
 );
-userSchema.index({ sepayKeyHash: 1 }, { unique: true, partialFilterExpression: { sepayKeyHash: { $type: 'string' } } });
 userSchema.set('toJSON', {
   versionKey: false,
   transform: (_d, r) => ({

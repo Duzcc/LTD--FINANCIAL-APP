@@ -21,7 +21,6 @@ class FakeBackend {
     'budgets': <dynamic>[],
   }));
   List<Map<String, dynamic>> batches = [];
-  Map<String, dynamic>? bankRequest;
   String? verifiedEmailToken;
   Map<String, dynamic>? resetRequest;
   Map<String, dynamic> forgotPasswordResult = {
@@ -125,19 +124,6 @@ class FakeBackend {
             }, 503);
           }
           return json(handler(body()));
-        }
-        if (path == '/api/bank/requests' && request.method == 'POST') {
-          final b = body();
-          bankRequest = {
-            'id': 'pr1',
-            'code': 'LTDAB23CD',
-            'status': 'pending',
-            ...b,
-          };
-          return json(bankRequest!, 201);
-        }
-        if (path == '/api/bank/requests/pr1') {
-          return json(bankRequest!);
         }
         if (path == '/api/auth/me') return json({'user': snapshot['user']});
         if (path == '/api/auth/logout') return http.Response('', 204);

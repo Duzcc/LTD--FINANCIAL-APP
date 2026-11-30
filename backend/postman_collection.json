@@ -833,59 +833,6 @@
       ]
     },
     {
-      "name": "Định kỳ",
-      "item": [
-        {
-          "name": "Danh sách",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/recurring",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "recurring"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Tiền nhà hằng tháng",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/recurring",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "recurring"
-              ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"kind\": \"expense\",\n  \"amount\": 3000000,\n  \"walletId\": \"cash\",\n  \"categoryId\": \"house\",\n  \"note\": \"Tiền nhà\",\n  \"frequency\": \"monthly\",\n  \"interval\": 1,\n  \"startDate\": \"2026-11-05T02:00:00.000Z\"\n}"
-            }
-          }
-        }
-      ]
-    },
-    {
       "name": "Trợ lý AI",
       "item": [
         {

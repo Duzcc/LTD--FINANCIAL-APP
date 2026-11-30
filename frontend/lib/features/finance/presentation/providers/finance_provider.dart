@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:finance_app/core/network/api_client.dart';
-import 'package:finance_app/core/utils/dates.dart';
 import 'package:finance_app/core/validation/validators.dart';
 import 'package:finance_app/features/auth/data/datasources/auth_remote_data_source.dart';
 import 'package:finance_app/features/auth/data/datasources/session_store.dart';
@@ -81,7 +80,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
   late List<MoneyBudget> _budgets;
   late List<MoneyCategory> _categories;
   late List<MoneyPerson> _people;
-  late List<RecurringRule> _recurring;
 
   @override
   String currency = 'VND';
@@ -99,7 +97,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
   void Function(FinanceProvider p)? onScheduleChanged;
   void Function(List<(MoneyWallet, MoneyEntry)> activity)? onWalletActivity;
   void Function(MoneyBudget budget, String label, double excess)? onBudgetExceeded;
-  String? recurringError;
   String? storageError;
   @override
   int dataRevision = 0;
@@ -131,8 +128,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
   List<MoneyPerson> get people => UnmodifiableListView(_people);
   @override
   List<MoneyBudget> get budgets => UnmodifiableListView(_budgets);
-  @override
-  List<RecurringRule> get recurring => UnmodifiableListView(_recurring);
 
   bool get emailVerified => session?.emailVerified ?? true;
   @override
@@ -160,7 +155,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     _budgets = [];
     _categories = List.of(_defaultCategories);
     _people = [const MoneyPerson('self', 'Bản thân', 'Cá nhân')];
-    _recurring = [];
     rates = Map.of(defaultRates);
     displayName = 'Bạn';
     currency = 'VND';
@@ -222,14 +216,13 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
   void _applySaved(Map<String, dynamic> j) {
     final saved = AccountSnapshot(j);
     final wallets = saved.wallets, entries = saved.entries, categories = saved.categories;
-    final people = saved.people, budgets = saved.budgets, recurring = saved.recurring;
+    final people = saved.people, budgets = saved.budgets;
     final reminders = ((j['reminderMinutes'] as List?) ?? const [1200]).map((v) => (v as num).toInt()).toList();
     _wallets = wallets;
     _entries = entries;
     _categories = categories;
     _people = people;
     _budgets = budgets;
-    _recurring = recurring;
     rates = _readRates(j['rates']);
     remindersEnabled = j['remindersEnabled'] == true;
     debtReminders = j['debtReminders'] != false;
@@ -257,7 +250,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
         'categories': _categories.map((v) => v.toJson()).toList(),
         'people': _people.map((v) => v.toJson()).toList(),
         'budgets': _budgets.map((v) => v.toJson()).toList(),
-        'recurring': _recurring.map((v) => v.toJson()).toList(),
         'rates': rates,
         'remindersEnabled': remindersEnabled,
         'debtReminders': debtReminders,
@@ -418,12 +410,8 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     for (final b in _budgets.where((b) => b.walletId == id)) {
       _mark('budgets', b.id);
     }
-    for (final r in _recurring.where((r) => usesWallet(r.walletId, r.destinationId))) {
-      _mark('recurring', r.id);
-    }
     _entries.removeWhere((e) => usesWallet(e.walletId, e.destinationId));
     _budgets.removeWhere((b) => b.walletId == id);
-    _recurring.removeWhere((r) => usesWallet(r.walletId, r.destinationId));
     _wallets.removeWhere((v) => v.id == id);
     _mark('wallets', id);
     _changed();
@@ -449,75 +437,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     if (i < 0) return;
     _entries[i] = _entries[i].copyWith(photo: path, clearPhoto: path == null);
     _changed(sync: false);
-  }
-
-  void saveRecurring(RecurringRule r) {
-    checkRecurring(r);
-    _put(_recurring, r, (v) => v.id == r.id);
-    _mark('recurring', r.id);
-    recurringError = null;
-    _changed();
-  }
-
-  void deleteRecurring(String id) {
-    _recurring.removeWhere((r) => r.id == id);
-    _mark('recurring', id);
-    _changed();
-  }
-
-  int runRecurring({DateTime? now}) {
-    final until = now ?? DateTime.now();
-    var created = 0;
-    final fresh = <MoneyEntry>[];
-    for (var i = 0; i < _recurring.length; i++) {
-      var rule = _recurring[i];
-      if (!rule.active) continue;
-      bool pastEnd(DateTime d) => rule.endDate != null && dateOnly(d).isAfter(dateOnly(rule.endDate!));
-      var next = rule.upcoming;
-      var guard = 0;
-      var changed = false;
-      while (!next.isAfter(until) && guard++ < 400 && !pastEnd(next)) {
-        final id = rule.occurrenceId(next);
-        if (!_entries.any((e) => e.id == id)) {
-          final occurrence = MoneyEntry(
-              id: id,
-              kind: rule.kind,
-              amount: rule.amount,
-              walletId: rule.walletId,
-              date: next,
-              destinationId: rule.destinationId,
-              categoryId: rule.categoryId,
-              personId: rule.personId,
-              note: rule.note,
-              recurringId: rule.id);
-          // tạo lỗi (ví dụ ví hết tiền) thì dừng quy tắc này và báo người dùng
-          try {
-            saveEntry(occurrence);
-            fresh.add(occurrence);
-            created++;
-          } on ArgumentError catch (e) {
-            recurringError =
-                'Không tạo được giao dịch định kỳ "${rule.note.isEmpty ? rule.kind.label : rule.note}": ${e.message}';
-            rule = rule.copyWith(active: false);
-            changed = true;
-            break;
-          }
-        }
-        next = rule.nextAfter(next);
-        changed = true;
-      }
-      if (rule.active && pastEnd(next)) {
-        rule = rule.copyWith(active: false);
-        changed = true;
-      }
-      if (changed) {
-        _recurring[i] = rule.copyWith(nextDate: next);
-        _mark('recurring', rule.id);
-      }
-    }
-    if (created > 0 || recurringError != null) _changed();
-    _reportActivity(fresh);
-    return created;
   }
 
   void saveCategory(MoneyCategory c) {
@@ -656,11 +575,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     yield* _client.events('/ai$path', body: body);
   }
 
-  @override
-  Future<Map<String, dynamic>> bankRequest(String method, String path, {Object? body}) =>
-      _signedInRequest(method, '/bank$path',
-          body: body, pushFirst: true, offlineMessage: 'Đăng nhập để tự động ghi nhận chuyển khoản.');
-
   Future<bool> _startSession(Map<String, dynamic> r) async {
     final user = r['user'] as Map<String, dynamic>;
     session = AccountSession(
@@ -719,7 +633,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
 
   bool get _localHasData =>
       _entries.isNotEmpty ||
-      _recurring.isNotEmpty ||
       _budgets.isNotEmpty ||
       _wallets.length > 1 ||
       _people.length > 1 ||
@@ -732,7 +645,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
       'people': _people,
       'entries': _entries,
       'budgets': _budgets,
-      'recurring': _recurring,
     };
     all.forEach((entity, items) {
       for (final item in items) {
@@ -766,7 +678,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     _people = s.people;
     _entries = [for (final e in s.entries) photos[e.id] == null ? e : e.copyWith(photo: photos[e.id])];
     _budgets = s.budgets;
-    _recurring = s.recurring;
     final user = s.user;
     if (user != null) {
       displayName = '${user['name'] ?? displayName}';
@@ -817,7 +728,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
       'wallets' => _wallets,
       'categories' => _categories,
       'people' => _people,
-      'recurring' => _recurring,
       'entries' => _entries,
       _ => _budgets,
     };

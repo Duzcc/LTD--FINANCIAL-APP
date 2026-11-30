@@ -5,9 +5,6 @@ module.exports = {
   Person: require('./Person'),
   Transaction: require('./Transaction'),
   Budget: require('./Budget'),
-  Recurring: require('./Recurring'),
   RefreshToken: require('./RefreshToken'),
-  PaymentRequest: require('./PaymentRequest'),
-  BankEvent: require('./BankEvent'),
   ChatMessage: require('./ChatMessage'),
 };

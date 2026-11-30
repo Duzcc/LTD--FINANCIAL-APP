@@ -18,7 +18,6 @@ const config = {
     .map((s) => s.trim())
     .filter(Boolean),
   publicUrl: trimSlash(process.env.PUBLIC_URL),
-  paymentRequestDays: Number(process.env.PAYMENT_REQUEST_DAYS) || 7,
   resetTokenMinutes: Number(process.env.RESET_TOKEN_MINUTES || process.env.RESET_CODE_MINUTES) || 15,
   emailVerifyMinutes: Number(process.env.EMAIL_VERIFY_MINUTES) || 1440,
   maxFailedLogins: Number(process.env.MAX_FAILED_LOGINS) || 5,
@@ -27,7 +26,6 @@ const config = {
     auth: Number(process.env.AUTH_RATE_LIMIT) || 50,
     authWindowMs: Number(process.env.AUTH_RATE_WINDOW_MS) || 30 * 1000,
     ai: Number(process.env.AI_RATE_LIMIT) || 30,
-    webhook: Number(process.env.WEBHOOK_RATE_LIMIT) || 120,
   },
   ai: {
     provider: (process.env.AI_PROVIDER || '').toLowerCase(),
@@ -40,13 +38,6 @@ const config = {
     url: trimSlash(process.env.AI_SERVICE_URL),
     key: process.env.AI_SERVICE_KEY || '',
     timeoutMs: Number(process.env.AI_SERVICE_TIMEOUT_MS) || 30000,
-  },
-  sepay: {
-    apiToken: process.env.SEPAY_API_TOKEN || '',
-    apiUrl: trimSlash(process.env.SEPAY_API_URL || 'https://my.sepay.vn/userapi'),
-    pollSeconds: Math.max(5, Number(process.env.SEPAY_POLL_SECONDS) || 15),
-    ownerEmail: (process.env.SEPAY_OWNER_EMAIL || '').trim().toLowerCase(),
-    minGapMs: 3000,
   },
   smtp: {
     host: process.env.SMTP_HOST || '',

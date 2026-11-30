@@ -6,14 +6,11 @@ import 'package:finance_app/app/app.dart';
 import 'package:finance_app/app/main_screen.dart';
 import 'package:finance_app/features/ai/presentation/screens/assistant_screen.dart';
 import 'package:finance_app/features/ai/presentation/screens/insights_screen.dart';
-import 'package:finance_app/features/ai/presentation/screens/receipt_scan_screen.dart';
 import 'package:finance_app/features/ai/presentation/screens/smart_search_screen.dart';
 import 'package:finance_app/features/ai/presentation/widgets/reminders_sheet.dart';
 import 'package:finance_app/features/auth/presentation/screens/auth_screen.dart';
 import 'package:finance_app/features/auth/presentation/screens/email_link_screens.dart';
 import 'package:finance_app/features/auth/presentation/screens/forgot_password_screen.dart';
-import 'package:finance_app/features/banking/presentation/screens/receive_qr_screen.dart';
-import 'package:finance_app/features/banking/presentation/screens/sepay_screen.dart';
 import 'package:finance_app/features/budgets/presentation/screens/budgets_screen.dart';
 import 'package:finance_app/features/categories/presentation/screens/select_category_screen.dart';
 import 'package:finance_app/features/categories/presentation/screens/select_person_screen.dart';
@@ -53,10 +50,7 @@ void main() {
     p.saveWallet(const MoneyWallet(
         id: 'bank',
         name: 'Tài khoản lương Ngân hàng Ngoại thương Việt Nam',
-        opening: 1234567890000,
-        bankBin: '970436',
-        bankAccount: '0123456789',
-        bankHolder: 'NGUYEN THI PHUONG THAO'));
+        opening: 1234567890000));
     p.saveWallet(const MoneyWallet(
         id: 'save',
         name: 'Quỹ mua nhà mua xe và đi du lịch châu Âu',
@@ -120,10 +114,7 @@ void main() {
     'quan ly doi tuong': (_) => const SelectPersonScreen(manage: true),
     'phan tich ai': (_) => const InsightsScreen(),
     'tro ly ai': (_) => const AssistantScreen(),
-    'quet hoa don': (_) => const ReceiptScanScreen(),
     'tim kiem ai': (_) => const SmartSearchScreen(),
-    'nhan tien qr': (_) => const ReceiveQrScreen(walletId: 'bank', personId: 'an', amount: 1500000000),
-    'sepay': (_) => const SepayScreen(),
     'dang nhap': (_) => const AuthScreen(fromSettings: true),
     'quen mat khau': (_) => const ForgotPasswordScreen(),
     'doi mat khau': (_) => const ChangePasswordScreen(),

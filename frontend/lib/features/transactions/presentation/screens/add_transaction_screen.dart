@@ -256,7 +256,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           note: note.text.trim(),
           excluded: widget.entry?.excluded ?? false,
           photo: photo,
-          recurringId: widget.entry?.recurringId,
           adjustment: adjustment && (kind.isExpense || kind.isIncome)));
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content:
@@ -622,16 +621,6 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                               icon: const Icon(Icons.close)),
                         ])),
                   ],
-                  if (widget.entry?.recurringId != null)
-                    const Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: Row(children: [
-                          Icon(Icons.event_repeat, size: 18),
-                          SizedBox(width: 8),
-                          Expanded(
-                              child: Text('Giao dịch được tạo tự động từ một giao dịch định kỳ.',
-                                  style: TextStyle(fontSize: 12))),
-                        ])),
                   if (widget.entry != null) ...[
                     const SizedBox(height: 16),
                     TextButton.icon(

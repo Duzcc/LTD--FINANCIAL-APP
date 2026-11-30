@@ -1,33 +1,9 @@
-const {
-  User,
-  Wallet,
-  Category,
-  Person,
-  Transaction,
-  Budget,
-  Recurring,
-  RefreshToken,
-  PaymentRequest,
-  BankEvent,
-  ChatMessage,
-} = require('../models');
+const { User, Wallet, Category, Person, Transaction, Budget, RefreshToken, ChatMessage } = require('../models');
 
-const OWNED_MODELS = [
-  Wallet,
-  Category,
-  Person,
-  Transaction,
-  Budget,
-  Recurring,
-  RefreshToken,
-  PaymentRequest,
-  BankEvent,
-  ChatMessage,
-];
+const OWNED_MODELS = [Wallet, Category, Person, Transaction, Budget, RefreshToken, ChatMessage];
 
 const findById = (id) => User.findById(id);
 const findByEmail = (email) => User.findOne({ email });
-const findBySepayKeyHash = (hash) => User.findOne({ sepayKeyHash: hash });
 const create = (data) => User.create(data);
 const save = (user) => user.save();
 const verifyEmail = (emailVerifyTokenHash, now) =>
@@ -66,7 +42,6 @@ async function deleteWithData(userId) {
 module.exports = {
   findById,
   findByEmail,
-  findBySepayKeyHash,
   create,
   save,
   verifyEmail,

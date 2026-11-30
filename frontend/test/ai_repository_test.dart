@@ -20,43 +20,12 @@ void main() {
     final server = FakeBackend();
     final p = FinanceProvider(api: ApiClient(client: server.client), sessionStore: MemorySessionStore());
     final repo = AiRepository(p);
-    final (entry, remote) = await repo.parse('ăn phở 45k');
-    expect(remote, isFalse);
-    expect(entry.amount, 45000);
     final reply = await repo.chat([
       {'role': 'user', 'content': 'tháng này chi bao nhiêu'}
     ]);
     expect(reply.source, 'device');
     expect(await repo.insights(), isNull);
     expect(server.aiCalls, isEmpty);
-    p.dispose();
-  });
-
-  test('Nhập nhanh dùng kết quả máy chủ khi tin cậy hơn', () async {
-    final (p, server) = await signedIn();
-    server.ai['/api/ai/parse'] = (b) => {
-          'kind': 'lend',
-          'amount': 500000,
-          'date': '2026-10-28T03:00:00.000Z',
-          'note': 'Cho Minh mượn',
-          'newPersonName': 'Minh',
-          'walletId': 'cash',
-          'confidence': 0.99,
-        };
-    final (entry, remote) = await AiRepository(p).parse('cho Minh mượn 500k');
-    expect(remote, isTrue);
-    expect(entry.kind, EntryKind.lend);
-    expect(entry.newPersonName, 'Minh');
-    expect(entry.walletId, 'cash');
-    p.dispose();
-  });
-
-  test('Máy chủ lỗi: tự lùi về thiết bị', () async {
-    final (p, server) = await signedIn();
-    final (entry, remote) = await AiRepository(p).parse('đổ xăng 70k');
-    expect(remote, isFalse);
-    expect(entry.amount, 70000);
-    expect(server.aiCalls, ['/api/ai/parse']);
     p.dispose();
   });
 

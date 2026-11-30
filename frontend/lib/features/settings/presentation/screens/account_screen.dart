@@ -1,7 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:finance_app/features/finance/domain/ledger_csv.dart';
-import 'package:finance_app/features/settings/data/services/excel_export.dart';
 import 'package:provider/provider.dart';
 import 'package:finance_app/app/app_routes.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
@@ -60,49 +57,6 @@ class AccountScreen extends StatelessWidget {
 
   Widget _row(BuildContext context, IconData icon, String title, VoidCallback onTap) => ListTile(
       leading: RoundIcon(icon), title: Text(title), trailing: const Icon(Icons.chevron_right, size: 20), onTap: onTap);
-}
-
-class ExportScreen extends StatelessWidget {
-  const ExportScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final p = context.watch<FinanceProvider>();
-    final csv = ledgerCsv(p);
-    Future<void> share({bool csvFile = false}) => attempt(context, () => ExcelExport.share(p, csv: csvFile));
-
-    return FinancePage(
-        title: 'Xuất dữ liệu',
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          Text('${p.entries.length} giao dịch • ${p.wallets.length} ví • ${p.budgets.length} ngân sách',
-              style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-              onPressed: () => share(),
-              icon: const Icon(Icons.grid_on),
-              label: const Text('Xuất Excel (.xlsx) và chia sẻ')),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-              onPressed: () => share(csvFile: true),
-              icon: const Icon(Icons.description_outlined),
-              label: const Text('Xuất tệp CSV và chia sẻ')),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: csv));
-                if (context.mounted) message(context, 'Đã sao chép dữ liệu CSV.');
-              },
-              icon: const Icon(Icons.copy),
-              label: const Text('Sao chép CSV')),
-          const SizedBox(height: 12),
-          const Text(
-              'Tệp Excel gồm 3 trang: Giao dịch, Ví và Ngân sách. Bạn có thể gửi qua Zalo, email, lưu vào Tệp/Drive từ bảng chia sẻ.',
-              style: TextStyle(fontSize: 12, height: 1.5)),
-          const SectionTitle('Xem trước CSV'),
-          Panel(
-              child: SelectableText(csv.length > 4000 ? '${csv.substring(0, 4000)}…' : csv,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
-        ]));
-  }
 }
 
 class AccountCard extends StatelessWidget {

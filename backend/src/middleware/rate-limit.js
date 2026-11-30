@@ -19,6 +19,5 @@ const authLimiter = limiter(
 const aiLimiter = limiter(config.rateLimits.ai, 60 * 1000, 'Bạn thao tác quá nhanh, vui lòng đợi một chút.', {
   keyGenerator: (req) => String(req.user?._id || req.ip),
 });
-const webhookLimiter = limiter(config.rateLimits.webhook, 60 * 1000, 'Quá nhiều yêu cầu webhook.');
 
-module.exports = { authLimiter, aiLimiter, webhookLimiter };
+module.exports = { authLimiter, aiLimiter };

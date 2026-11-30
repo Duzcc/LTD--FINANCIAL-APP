@@ -1,6 +1,5 @@
 const { KINDS, isDebt, isIncome, isExpense, CURRENCIES, CATEGORY_SYMBOLS, WALLET_SYMBOLS } = require('./constants');
 const { badRequest, conflict } = require('../utils/errors');
-const { bankByBin } = require('./banks');
 
 const str = (v) => (v === undefined || v === null ? '' : String(v)).trim();
 const optStr = (v) => (str(v) === '' ? null : str(v));
@@ -62,12 +61,8 @@ function validateWallet(state, input, id) {
     excluded: bool(input.excluded),
     notify: bool(input.notify),
     symbol: input.symbol === undefined || input.symbol === null ? null : num(input.symbol, 'Biểu tượng'),
-    bankBin: optStr(input.bankBin),
-    bankAccount: optStr(input.bankAccount),
-    bankHolder: optStr(input.bankHolder),
   };
   if (!w.name) throw badRequest('Vui lòng nhập tên ví.');
-  validateBankLink(w);
   if (!CURRENCIES.includes(w.currency)) throw badRequest('Đơn vị tiền tệ không được hỗ trợ.');
   if (w.opening < 0 || w.target < 0) throw badRequest('Số tiền không được âm.');
   if (w.symbol !== null && !(Number.isInteger(w.symbol) && w.symbol >= 0 && w.symbol < WALLET_SYMBOLS)) {
@@ -91,24 +86,10 @@ function validateWallet(state, input, id) {
   return w;
 }
 
-function validateBankLink(w) {
-  if (!w.bankBin && !w.bankAccount && !w.bankHolder) return;
-  if (!bankByBin(w.bankBin)) throw badRequest('Vui lòng chọn ngân hàng hợp lệ.');
-  w.bankAccount = String(w.bankAccount || '').replace(/\s+/g, '');
-  if (!/^[A-Za-z0-9]{6,19}$/.test(w.bankAccount)) throw badRequest('Số tài khoản gồm 6–19 chữ số hoặc chữ cái.');
-  w.bankHolder = String(w.bankHolder || '')
-    .trim()
-    .replace(/\s+/g, ' ')
-    .toUpperCase();
-  if (!/^[A-Z ]{2,50}$/.test(w.bankHolder)) throw badRequest('Tên chủ tài khoản viết IN HOA không dấu, 2–50 ký tự.');
-  if (w.currency !== 'VND') throw badRequest('Chỉ liên kết ngân hàng cho ví VND.');
-}
-
 function walletRefs(state, id) {
   const entries = state.entries.filter((e) => e.walletId === id || e.destinationId === id).length;
   const budgets = state.budgets.filter((b) => b.walletId === id).length;
-  const recurring = (state.recurring || []).filter((r) => r.walletId === id || r.destinationId === id).length;
-  return { entries, budgets, recurring, total: entries + budgets + recurring };
+  return { entries, budgets, total: entries + budgets };
 }
 
 function validateCategory(state, input, id) {
@@ -133,18 +114,14 @@ function validateCategory(state, input, id) {
   return c;
 }
 const categoryRefs = (state, id) =>
-  state.entries.filter((e) => e.categoryId === id).length +
-  state.budgets.filter((b) => b.categoryId === id).length +
-  (state.recurring || []).filter((r) => r.categoryId === id).length;
+  state.entries.filter((e) => e.categoryId === id).length + state.budgets.filter((b) => b.categoryId === id).length;
 
 function validatePerson(state, input, id) {
   const p = { id, name: str(input.name), group: str(input.group) || 'Cá nhân' };
   if (!p.name) throw badRequest('Vui lòng nhập tên đối tượng.');
   return p;
 }
-const personRefs = (state, id) =>
-  state.entries.filter((e) => e.personId === id).length +
-  (state.recurring || []).filter((r) => r.personId === id).length;
+const personRefs = (state, id) => state.entries.filter((e) => e.personId === id).length;
 
 const formatAmount = (v) =>
   `${v < 0 ? '-' : ''}${Math.round(Math.abs(v))
@@ -174,7 +151,6 @@ function validateEntry(state, input, id, { checkDebt = true, checkBalance = fals
     dueDate: isDebt(kind) ? date(input.dueDate, 'Ngày đến hạn') : null,
     note: str(input.note).slice(0, 500),
     excluded: bool(input.excluded),
-    recurringId: optStr(input.recurringId),
     adjustment,
   };
   if (e.amount <= 0) throw badRequest('Số tiền phải lớn hơn 0.');
@@ -244,30 +220,6 @@ function budgetOverlapsMonth(b, value) {
   const month = monthStart(value);
   const { start, end } = budgetBounds(b);
   return start <= monthEnd(month) && end >= month;
-}
-
-const FREQUENCIES = ['daily', 'weekly', 'monthly', 'yearly'];
-function validateRecurring(state, input, id) {
-  const base = validateEntry(state, { ...input, date: input.startDate }, id, { checkDebt: false });
-  const r = {
-    id,
-    kind: base.kind,
-    amount: base.amount,
-    walletId: base.walletId,
-    destinationId: base.destinationId,
-    categoryId: base.categoryId,
-    personId: base.personId,
-    note: base.note,
-    frequency: FREQUENCIES.includes(input.frequency) ? input.frequency : 'monthly',
-    interval: Math.min(365, Math.max(1, Math.trunc(num(input.interval ?? 1, 'Chu kỳ')))),
-    startDate: base.date,
-    endDate: date(input.endDate, 'Ngày kết thúc'),
-    nextDate: date(input.nextDate, 'Lần kế tiếp'),
-    active: input.active !== false,
-  };
-  if (r.endDate && dayStart(r.endDate) < dayStart(r.startDate))
-    throw badRequest('Ngày kết thúc phải sau ngày bắt đầu.');
-  return r;
 }
 
 function validateBudget(state, input, id) {
@@ -366,7 +318,6 @@ module.exports = {
   validatePerson,
   validateEntry,
   validateBudget,
-  validateRecurring,
   monthStart,
   monthEnd,
   sameMonth,

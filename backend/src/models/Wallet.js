@@ -12,9 +12,6 @@ const walletSchema = new Schema({
   excluded: { type: Boolean, default: false },
   notify: { type: Boolean, default: false },
   symbol: { type: Number, default: null, min: 0 },
-  bankBin: { type: String, default: null },
-  bankAccount: { type: String, default: null },
-  bankHolder: { type: String, default: null },
 });
 walletSchema.plugin(ownedPlugin);
 module.exports = model('Wallet', walletSchema);

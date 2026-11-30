@@ -12,7 +12,6 @@ import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/ai/data/repositories/ai_repository.dart';
 import 'package:finance_app/features/ai/presentation/screens/insights_screen.dart';
 import 'package:finance_app/features/ai/presentation/screens/assistant_screen.dart';
-import 'package:finance_app/features/ai/presentation/screens/receipt_scan_screen.dart';
 import 'package:finance_app/features/ai/presentation/screens/smart_search_screen.dart';
 import 'package:finance_app/features/auth/presentation/screens/auth_screen.dart';
 import 'package:finance_app/features/auth/presentation/screens/forgot_password_screen.dart';
@@ -185,10 +184,6 @@ void main() {
     expect(p.entries.any((e) => e.id == pho.id), isFalse, reason: 'xóa trên thiết bị 2 → thiết bị 1 cập nhật');
 
     final ai = AiRepository(p);
-    final (parsed, remote) = await ai.parse('cho Lan mượn 300k hôm qua');
-    expect(remote, isTrue);
-    expect(parsed.kind, EntryKind.lend);
-    expect(parsed.personId, 'lan', reason: 'nhận ra đối tượng đã có');
     final insights = await ai.insights();
     expect(insights?.forecast, isNotNull);
     final reply = await ai.chat([
@@ -238,15 +233,6 @@ void main() {
         dueDate: ago(-2)));
     p.saveBudget(MoneyBudget(id: 'b1', categoryId: null, month: month, amount: 6000000));
     p.saveBudget(MoneyBudget(id: 'b2', categoryId: 'food', month: month, amount: 1500000));
-    p.saveRecurring(RecurringRule(
-        id: 'r1',
-        kind: EntryKind.expense,
-        amount: 5000000,
-        walletId: 'bank',
-        frequency: RepeatFrequency.monthly,
-        startDate: DateTime(now.year, now.month, 5),
-        categoryId: 'house',
-        note: 'Tiền nhà'));
 
     await t.pumpWidget(FinanceApp(finance: p, returning: true));
     await t.pumpAndSettle();
@@ -292,7 +278,6 @@ void main() {
       'quan_ly_doi_tuong': const SelectPersonScreen(manage: true),
       'phan_tich_ai': const InsightsScreen(),
       'tro_ly_ai': const AssistantScreen(),
-      'quet_hoa_don': const ReceiptScanScreen(),
       'tim_kiem_ai': const SmartSearchScreen(),
       'dang_nhap': const AuthScreen(fromSettings: true),
       'quen_mat_khau': const ForgotPasswordScreen(),

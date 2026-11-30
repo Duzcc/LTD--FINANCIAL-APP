@@ -73,10 +73,7 @@ class _CreateWalletScreenState extends State<CreateWalletScreen> {
           symbol: symbol,
           target: savings ? amountOf(target) : 0,
           startDate: effectiveStart,
-          deadline: savings ? deadline : null,
-          bankBin: widget.wallet?.bankBin,
-          bankAccount: widget.wallet?.bankAccount,
-          bankHolder: widget.wallet?.bankHolder));
+          deadline: savings ? deadline : null));
       Navigator.pop(context);
     });
   }

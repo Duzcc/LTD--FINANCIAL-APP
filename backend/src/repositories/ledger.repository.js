@@ -1,4 +1,4 @@
-const { Wallet, Category, Person, Transaction, Budget, Recurring } = require('../models');
+const { Wallet, Category, Person, Transaction, Budget } = require('../models');
 
 const MODELS = {
   wallets: Wallet,
@@ -6,7 +6,6 @@ const MODELS = {
   people: Person,
   entries: Transaction,
   budgets: Budget,
-  recurring: Recurring,
 };
 const KEYS = Object.keys(MODELS);
 
@@ -24,15 +23,12 @@ async function upsert(user, key, id, fields) {
   return doc.toJSON();
 }
 
-const oldestBankWallet = (user) => Wallet.findOne({ user, bankAccount: { $ne: null } }).sort({ createdAt: 1 });
-
 const remove = (user, key, id) => MODELS[key].deleteOne({ user, clientId: id });
 
 const removeWalletDependents = (user, walletId) =>
   Promise.all([
     Transaction.deleteMany({ user, $or: [{ walletId }, { destinationId: walletId }] }),
     Budget.deleteMany({ user, walletId }),
-    Recurring.deleteMany({ user, $or: [{ walletId }, { destinationId: walletId }] }),
   ]);
 
 const seed = (user, { wallets, categories, people }) =>
@@ -42,4 +38,4 @@ const seed = (user, { wallets, categories, people }) =>
     Person.insertMany(people.map((p) => ({ ...p, user }))),
   ]);
 
-module.exports = { KEYS, loadState, upsert, remove, removeWalletDependents, seed, oldestBankWallet };
+module.exports = { KEYS, loadState, upsert, remove, removeWalletDependents, seed };

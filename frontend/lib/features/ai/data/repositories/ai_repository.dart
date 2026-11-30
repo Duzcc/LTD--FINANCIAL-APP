@@ -10,7 +10,6 @@ import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/finance/domain/finance_store.dart';
 import 'package:finance_app/features/ai/domain/entities/ai_models.dart';
 import 'package:finance_app/features/ai/domain/services/local_assistant.dart';
-import 'package:finance_app/features/ai/domain/services/quick_parser.dart';
 import 'package:finance_app/features/ai/domain/services/receipt_parser.dart';
 import 'package:finance_app/features/ai/domain/services/category_model.dart';
 import 'package:finance_app/features/ai/domain/services/reminder_parser.dart';
@@ -21,25 +20,6 @@ class AiRepository {
   final TextRecognizer ocr;
 
   bool get remoteAvailable => p.signedIn;
-
-  Future<(ParsedEntry, bool remote)> parse(String text) async {
-    final local = QuickEntryParser(p).parse(text);
-    if (!remoteAvailable) return (local, false);
-    final j = await p.aiRequest('POST', '/parse', body: {'text': text}, pushFirst: false).orNullOnApiError();
-    if (j == null) return (local, false);
-    final walletId = j['walletId'] as String?;
-    final remote = ParsedEntry(
-        kind: kindFromName(j['kind'] as String?),
-        amount: (j['amount'] as num?)?.toDouble(),
-        date: DateTime.tryParse('${j['date']}')?.toLocal() ?? local.date,
-        note: '${j['note'] ?? local.note}',
-        categoryId: p.category(j['categoryId'] as String?) == null ? local.categoryId : j['categoryId'] as String?,
-        personId: j['personId'] as String?,
-        newPersonName: j['newPersonName'] as String?,
-        walletId: p.findWallet(walletId) == null ? local.walletId : walletId,
-        confidence: (j['confidence'] as num?)?.toDouble() ?? 0);
-    return remote.confidence >= local.confidence ? (remote, true) : (local, false);
-  }
 
   /// onText nhận từng chữ khi máy chủ trả lời dần, onStep là việc trợ lý đang làm.
   Future<AssistantReply> chat(List<Map<String, String>> history,

@@ -10,7 +10,6 @@ router.post('/chat/stream', asyncHandler(ai.chatStream));
 router.get('/history', asyncHandler(ai.history));
 router.delete('/history', asyncHandler(ai.clearHistory));
 router.post('/categorize', asyncHandler(ai.categorize));
-router.post('/parse', asyncHandler(ai.parse));
 router.get('/forecast', asyncHandler(ai.forecast));
 router.get('/anomalies', asyncHandler(ai.anomalies));
 router.get('/budgets/recommend', asyncHandler(ai.recommendBudgets));

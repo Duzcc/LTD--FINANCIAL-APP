@@ -54,47 +54,24 @@ test('Xác thực email bằng liên kết dùng một lần', async () => {
   assert.equal((await request(app).post('/api/auth/verify-email').send({ token })).status, 400);
 });
 
-test('Giao dịch định kỳ: CRUD, ràng buộc và xóa ví kèm dữ liệu', async () => {
-  let r = await auth(request(app).post('/api/recurring')).send({
+test('Xóa danh mục đang dùng bị chặn, xóa ví kèm dữ liệu và lưu tỷ giá', async () => {
+  let r = await auth(request(app).post('/api/transactions')).send({
     id: 'rent',
     kind: 'expense',
     amount: 3000000,
     walletId: 'cash',
     categoryId: 'house',
-    note: 'Tiền nhà',
-    frequency: 'monthly',
-    startDate: '2026-10-05T02:00:00Z',
-  });
-  assert.equal(r.status, 201);
-  r = await auth(request(app).post('/api/recurring')).send({
-    kind: 'expense',
-    amount: 1,
-    walletId: 'cash',
-    categoryId: 'salary',
-    startDate: '2026-10-05',
-  });
-  assert.equal(r.status, 400);
-  r = await auth(request(app).post('/api/transactions')).send({
-    id: 'rent_r20261005',
-    kind: 'expense',
-    amount: 3000000,
-    walletId: 'cash',
-    categoryId: 'house',
     date: '2026-10-05T02:00:00Z',
-    recurringId: 'rent',
   });
   assert.equal(r.status, 201);
-  assert.equal(r.body.recurringId, 'rent');
   r = await auth(request(app).delete('/api/categories/house'));
   assert.equal(r.status, 409);
   r = await auth(request(app).put('/api/auth/me')).send({ rates: { USD: 25000, XXX: 1 } });
   assert.deepEqual(r.body.user.rates, { USD: 25000 });
-  r = await auth(request(app).get('/api/sync'));
-  assert.equal(r.body.recurring.length, 1);
   r = await auth(request(app).delete('/api/wallets/cash?cascade=true'));
   assert.equal(r.status, 204);
-  r = await auth(request(app).get('/api/recurring'));
-  assert.equal(r.body.items.length, 0);
+  r = await auth(request(app).get('/api/transactions/rent'));
+  assert.equal(r.status, 404);
 });
 
 test('Trợ lý AI: chế độ luật khi chưa cấu hình và gọi mô hình khi có cấu hình', async () => {

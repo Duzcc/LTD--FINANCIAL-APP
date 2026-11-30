@@ -1,7 +1,6 @@
 const mongoose = require('mongoose');
 const config = require('./config');
 const app = require('./app');
-const { startPolling } = require('./services/sepay.service');
 const { ensureSingleSessionPerUser } = require('./repositories/session.repository');
 
 async function start() {
@@ -11,7 +10,6 @@ async function start() {
   const server = app.listen(config.port, '0.0.0.0', () =>
     console.log(`API đang chạy tại http://0.0.0.0:${config.port}`),
   );
-  startPolling();
   const stop = () => server.close(() => mongoose.disconnect().then(() => process.exit(0)));
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);

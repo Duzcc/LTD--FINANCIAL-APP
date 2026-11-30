@@ -95,7 +95,7 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
   /api/{resource}:
     parameters:
-      - { name: resource, in: path, required: true, schema: { type: string, enum: [wallets, transactions, budgets, recurring] } }
+      - { name: resource, in: path, required: true, schema: { type: string, enum: [wallets, transactions, budgets] } }
     get:
       tags: [resources]
       summary: Danh sách tài nguyên (xem chi tiết bộ lọc giao dịch tại GET /api/transactions)
@@ -104,7 +104,7 @@ paths:
     post: { tags: [resources], summary: Tạo mới, responses: { '201': { description: Created }, '400': { $ref: '#/components/responses/Error' } } }
   /api/{resource}/{id}:
     parameters:
-      - { name: resource, in: path, required: true, schema: { type: string, enum: [wallets, transactions, budgets, recurring] } }
+      - { name: resource, in: path, required: true, schema: { type: string, enum: [wallets, transactions, budgets] } }
       - { name: id, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' } }
     get: { tags: [resources], summary: Chi tiết, responses: { '200': { description: OK }, '404': { $ref: '#/components/responses/Error' } } }
     put: { tags: [resources], summary: Cập nhật, responses: { '200': { description: OK } } }
@@ -350,7 +350,7 @@ paths:
                   items:
                     type: object
                     properties:
-                      entity: { type: string, enum: [wallets, categories, people, entries, budgets, recurring] }
+                      entity: { type: string, enum: [wallets, categories, people, entries, budgets] }
                       action: { type: string, enum: [upsert, delete] }
                       id: { type: string }
                       data: { type: object }
@@ -379,12 +379,6 @@ paths:
       summary: Gợi ý danh mục cá nhân hóa
       requestBody: { content: { application/json: { schema: { type: object, properties: { text: { type: string }, income: { type: boolean } } } } } }
       responses: { '200': { description: '{ predictions: [{ categoryId, probability }], personalWeight }' }, '503': { $ref: '#/components/responses/AiUnavailable' } }
-  /api/ai/parse:
-    post:
-      tags: [ai]
-      summary: Nhập nhanh bằng câu tự nhiên
-      requestBody: { content: { application/json: { schema: { type: object, properties: { text: { type: string, example: 'cho Minh mượn 500k hôm qua' } } } } } }
-      responses: { '200': { description: '{ kind, amount, date, note, categoryId, personId, newPersonName, walletId, toWalletId, confidence }' }, '503': { $ref: '#/components/responses/AiUnavailable' } }
   /api/ai/forecast: { get: { tags: [ai], summary: Dự báo chi cuối tháng và tháng sau, responses: { '200': { description: OK }, '503': { $ref: '#/components/responses/AiUnavailable' } } } }
   /api/ai/anomalies: { get: { tags: [ai], summary: Giao dịch bất thường, responses: { '200': { description: OK }, '503': { $ref: '#/components/responses/AiUnavailable' } } } }
   /api/ai/budgets/recommend:

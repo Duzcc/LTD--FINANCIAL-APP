@@ -8,7 +8,7 @@ const validate = require('../validators/ai.validator');
 const { localIso } = require('../utils/time');
 const { ChatMessage } = require('../models');
 
-const SERVICE_FEATURES = ['chat', 'categorize', 'parse', 'forecast', 'anomalies', 'budgets', 'search', 'receipts'];
+const SERVICE_FEATURES = ['chat', 'categorize', 'forecast', 'anomalies', 'budgets', 'search', 'receipts'];
 
 const categoriesOf = (state) => state.categories.map((c) => ({ id: c.id, name: c.name, income: Boolean(c.income) }));
 const snapshotOf = async (user) => buildSnapshot(await ledger.loadState(user._id), user);
@@ -134,24 +134,6 @@ async function categorize(user, body, requestId) {
   );
 }
 
-async function parse(user, body, requestId) {
-  const s = await snapshotOf(user);
-  return aiService.parse(
-    {
-      text: validate.requiredText(body.text, 'nội dung'),
-      now: s.now,
-      categories: s.categories,
-      people: s.people,
-      wallets: s.wallets,
-      history: s.transactions
-        .filter((t) => t.note && t.categoryId)
-        .slice(-2000)
-        .map((t) => ({ text: t.note, categoryId: t.categoryId })),
-    },
-    { requestId },
-  );
-}
-
 const forecast = async (user, requestId) => aiService.forecast(await snapshotOf(user), { requestId });
 const anomalies = async (user, requestId) => aiService.anomalies(await snapshotOf(user), { requestId });
 
@@ -212,7 +194,6 @@ module.exports = {
   history,
   clearHistory,
   categorize,
-  parse,
   forecast,
   anomalies,
   recommendBudgets,

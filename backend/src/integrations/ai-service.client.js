@@ -74,7 +74,6 @@ module.exports = {
   stream,
   health: () => request('/health', { method: 'GET' }),
   categorize: (body, o) => request('/v1/categorize', { body, ...o }),
-  parse: (body, o) => request('/v1/parse', { body, ...o }),
   forecast: (snapshot, o) => request('/v1/forecast', { body: { snapshot }, ...o }),
   anomalies: (snapshot, o) => request('/v1/anomalies', { body: { snapshot }, ...o }),
   recommendBudgets: (body, o) => request('/v1/budgets/recommend', { body, ...o }),

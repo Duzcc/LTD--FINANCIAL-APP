@@ -62,9 +62,6 @@ function financialContext(state, user, now = new Date()) {
           .sort()[0],
       }))
       .filter((d) => d.theyOweMe > 0 || d.iOwe > 0),
-    recurring: (state.recurring || [])
-      .filter((r) => r.active)
-      .map((r) => ({ note: r.note, amount: r.amount, frequency: r.frequency })),
   };
 }
 

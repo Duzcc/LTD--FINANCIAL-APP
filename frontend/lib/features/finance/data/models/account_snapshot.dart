@@ -12,7 +12,6 @@ class AccountSnapshot {
   List<MoneyPerson> get people => _list('people', MoneyPerson.fromJson);
   List<MoneyEntry> get entries => _list('entries', MoneyEntry.fromJson);
   List<MoneyBudget> get budgets => _list('budgets', MoneyBudget.fromJson);
-  List<RecurringRule> get recurring => _list('recurring', RecurringRule.fromJson);
   Map<String, dynamic>? get user => json['user'] is Map ? Map<String, dynamic>.from(json['user'] as Map) : null;
 
   bool get hasData {

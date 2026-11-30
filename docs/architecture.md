@@ -76,25 +76,6 @@ Token chỉ bị tiêu thụ khi form đổi mật khẩu được gửi thành 
 
 Trong development Android, email dùng URL `http://10.0.2.2:3000/api/auth/open-app/...`; intent filter của Android mở thẳng ứng dụng, không qua trang web. Production email dùng scheme `financeapp://`. App gửi token lên backend bằng POST rồi tự chuyển tới màn hình đăng nhập hoặc đặt lại mật khẩu.
 
-## Luồng "nhập nhanh"
-
-```mermaid
-sequenceDiagram
-  participant U as Người dùng
-  participant App as Flutter
-  participant BE as Backend
-  participant AI as AI service
-  U->>App: "cho Minh mượn 500k hôm qua"
-  App->>App: QuickEntryParser (thiết bị) → hiện ngay
-  App->>BE: POST /api/ai/parse (sau 650ms gõ)
-  BE->>BE: loadState + buildSnapshot
-  BE->>AI: POST /v1/parse (X-API-Key)
-  AI-->>BE: kind=lend, amount=500000, newPersonName=Minh, confidence=0.99
-  BE-->>App: JSON
-  App->>App: dùng kết quả tin cậy hơn
-  U->>App: Tiếp tục → xác nhận biểu mẫu → lưu (offline-first, đồng bộ sau)
-```
-
 ## Cấu trúc thư mục
 
 ```

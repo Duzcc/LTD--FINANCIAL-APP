@@ -19,8 +19,8 @@ class ChangeTracker {
   int _clock = 0;
 
   // thêm ví, danh mục trước giao dịch; xóa thì ngược lại
-  static const _upsertOrder = ['wallets', 'categories', 'people', 'recurring', 'entries', 'budgets'];
-  static const _deleteFirst = ['budgets', 'entries', 'recurring'];
+  static const _upsertOrder = ['wallets', 'categories', 'people', 'entries', 'budgets'];
+  static const _deleteFirst = ['budgets', 'entries'];
   static const _deleteLast = ['people', 'categories', 'wallets'];
 
   int get length => _versions.length;

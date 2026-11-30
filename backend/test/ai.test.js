@@ -54,7 +54,6 @@ function startStub() {
       modelVersion: 't',
     }),
   );
-  s.post('/v1/parse', (q, r) => r.json({ kind: 'expense', amount: 45000, note: q.body.text }));
   s.post('/v1/forecast', (q, r) => r.json({ projected: 123, now: q.body.snapshot.now }));
   s.post('/v1/anomalies', (_q, r) => r.status(500).json({}));
   s.post('/v1/budgets/recommend', (q, r) => r.json({ suggestions: [], savingsRate: q.body.savingsRate }));
@@ -157,7 +156,6 @@ test('categorize gửi lịch sử cá nhân hóa', { skip: e2e }, async () => {
 });
 
 test('các API phân tích và lỗi dịch vụ', { skip: e2e }, async () => {
-  assert.equal((await auth(api().post('/api/ai/parse')).send({ text: 'phở 45k' })).body.amount, 45000);
   assert.equal((await auth(api().get('/api/ai/forecast'))).body.projected, 123);
   const a = await auth(api().get('/api/ai/anomalies'));
   assert.equal(a.status, 503);
@@ -246,10 +244,6 @@ test('chat stream lùi về trợ lý luật khi AI service sập', { skip: e2e 
 });
 
 test('E2E với AI service thật', { skip: !e2e }, async () => {
-  const p = await auth(api().post('/api/ai/parse')).send({ text: 'ăn phở 45k sáng nay' });
-  assert.equal(p.status, 200, JSON.stringify(p.body));
-  assert.equal(p.body.amount, 45000);
-  assert.equal(p.body.categoryId, 'food');
   const c = await auth(api().post('/api/ai/chat')).send({ messages: [{ role: 'user', content: 'ghi giúp grab 30k' }] });
   assert.equal(c.body.source, 'ai-service');
   assert.equal(c.body.actions[0].data.amount, 30000);

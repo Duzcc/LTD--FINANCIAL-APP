@@ -9,7 +9,6 @@ module.exports = {
   history: async (req, res) => res.json(await ai.history(req.user)),
   clearHistory: async (req, res) => res.json(await ai.clearHistory(req.user)),
   categorize: async (req, res) => res.json(await ai.categorize(req.user, req.body, requestId(req))),
-  parse: async (req, res) => res.json(await ai.parse(req.user, req.body, requestId(req))),
   forecast: async (req, res) => res.json(await ai.forecast(req.user, requestId(req))),
   anomalies: async (req, res) => res.json(await ai.anomalies(req.user, requestId(req))),
   recommendBudgets: async (req, res) => res.json(await ai.recommendBudgets(req.user, req.query, requestId(req))),

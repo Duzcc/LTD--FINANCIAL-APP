@@ -15,7 +15,7 @@ bằng câu tiếng Việt, đọc hóa đơn, dự báo chi tiêu cuối tháng
 - Danh mục và đối tượng (người cho vay, cửa hàng…).
 - Ngân sách tháng tổng và theo danh mục, cảnh báo khi sắp vượt.
 - Tổng quan, sổ nợ, tìm kiếm và lọc giao dịch.
-- Trợ lý AI: nhập nhanh "ăn phở 45k sáng nay", quét hóa đơn, gợi ý danh mục, dự báo cuối tháng, phát hiện khoản chi bất thường.
+- Trợ lý AI (bong bóng nổi): hỏi đáp thu chi, ghi nhanh "ghi ăn phở 45k", quét hóa đơn, gợi ý danh mục, dự báo cuối tháng, phát hiện khoản chi bất thường.
 
 ## Cấu trúc
 

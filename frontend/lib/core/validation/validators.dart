@@ -47,21 +47,3 @@ String? validatePassword(String? v, {String? email}) {
 }
 
 const passwordRules = 'Ít nhất 8 ký tự, gồm cả chữ cái và chữ số';
-
-String? validateBankAccount(String? v) {
-  final a = (v ?? '').replaceAll(RegExp(r'\s+'), '');
-  if (a.isEmpty) return 'Vui lòng nhập số tài khoản';
-  if (!RegExp(r'^[A-Za-z0-9]{6,19}$').hasMatch(a)) {
-    return 'Số tài khoản gồm 6–19 chữ số hoặc chữ cái';
-  }
-  return null;
-}
-
-String? validateBankHolder(String? v) {
-  final n = (v ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
-  if (n.isEmpty) return 'Vui lòng nhập tên chủ tài khoản';
-  if (!RegExp(r'^[A-Z ]{2,50}$').hasMatch(n)) {
-    return 'Viết IN HOA không dấu, 2–50 ký tự (VD: NGUYEN VAN AN)';
-  }
-  return null;
-}

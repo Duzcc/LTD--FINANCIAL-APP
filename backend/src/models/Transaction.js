@@ -13,7 +13,6 @@ const transactionSchema = new Schema({
   categoryId: { type: String, default: null },
   personId: { type: String, default: null },
   excluded: { type: Boolean, default: false },
-  recurringId: { type: String, default: null },
   adjustment: { type: Boolean, default: false },
 });
 transactionSchema.plugin(ownedPlugin);

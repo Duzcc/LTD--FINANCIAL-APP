@@ -8,7 +8,6 @@ mixin LedgerQueries {
   List<MoneyCategory> get categories;
   List<MoneyPerson> get people;
   List<MoneyBudget> get budgets;
-  List<RecurringRule> get recurring;
   String get currency;
   Map<String, double> get rates;
   bool get excludeSavingsFromTotal;
@@ -68,8 +67,7 @@ mixin LedgerQueries {
 
   int walletReferences(String id) =>
       entries.where((e) => e.walletId == id || e.destinationId == id).length +
-      budgets.where((b) => b.walletId == id).length +
-      recurring.where((r) => r.walletId == id || r.destinationId == id).length;
+      budgets.where((b) => b.walletId == id).length;
 
   List<MoneyEntry> between(DateTime from, DateTime to, {String? walletId, String? unit}) => entries
       .where((e) =>

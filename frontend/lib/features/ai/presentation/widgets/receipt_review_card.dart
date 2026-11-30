@@ -7,9 +7,9 @@ import 'package:finance_app/features/finance/presentation/widgets/entity_icons.d
 import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/ai/data/repositories/ai_repository.dart';
 import 'package:finance_app/features/ai/domain/entities/ai_models.dart';
-import 'package:finance_app/features/ai/domain/services/quick_parser.dart';
+import 'package:finance_app/features/ai/domain/services/parsed_entry.dart';
 import 'package:finance_app/features/ai/domain/services/receipt_split.dart';
-import 'package:finance_app/features/ai/presentation/widgets/quick_entry_sheet.dart';
+import 'package:finance_app/features/ai/presentation/widgets/open_parsed_entry.dart';
 
 class ReceiptReviewCard extends StatefulWidget {
   const ReceiptReviewCard(

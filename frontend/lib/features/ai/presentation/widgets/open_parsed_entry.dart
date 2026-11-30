@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:finance_app/features/finance/presentation/providers/finance_provider.dart';
 import 'package:finance_app/features/finance/domain/entities/entities.dart';
-import 'package:finance_app/features/ai/domain/services/quick_parser.dart';
+import 'package:finance_app/features/ai/domain/services/parsed_entry.dart';
 import 'package:finance_app/features/transactions/presentation/screens/add_transaction_screen.dart';
 
 Future<void> openParsedEntry(BuildContext context, ParsedEntry r, {String? photo}) async {

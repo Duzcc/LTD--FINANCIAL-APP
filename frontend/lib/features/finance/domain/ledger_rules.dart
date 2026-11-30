@@ -1,5 +1,4 @@
 import 'package:finance_app/core/utils/dates.dart';
-import 'package:finance_app/core/validation/validators.dart';
 import 'package:finance_app/features/finance/domain/entities/entities.dart';
 import 'package:finance_app/features/finance/domain/ledger_queries.dart';
 
@@ -22,22 +21,10 @@ mixin LedgerRules on LedgerQueries {
         dateOnly(value.deadline!).isBefore(dateOnly(value.startDate!))) {
       throw ArgumentError('Ngày kết thúc phải sau ngày bắt đầu.');
     }
-    _checkBankLink(value);
     final current = findWallet(value.id);
     if (current != null && current.currency != value.currency && walletReferences(value.id) > 0) {
       throw ArgumentError('Ví đã có giao dịch hoặc ngân sách nên không thể đổi tiền tệ.');
     }
-  }
-
-  void _checkBankLink(MoneyWallet value) {
-    final fields = [value.bankBin, value.bankAccount, value.bankHolder];
-    if (fields.every((f) => f == null)) return;
-    final error = fields.contains(null)
-        ? 'Nhập đủ ngân hàng, số tài khoản và tên chủ tài khoản.'
-        : value.currency != 'VND'
-            ? 'Chỉ liên kết ngân hàng cho ví VND.'
-            : validateBankAccount(value.bankAccount) ?? validateBankHolder(value.bankHolder);
-    if (error != null) throw ArgumentError(error);
   }
 
   void checkWalletRemovable(String id, {required bool cascade}) {
@@ -96,25 +83,6 @@ mixin LedgerRules on LedgerQueries {
     throw ArgumentError(repay ? 'Số tiền trả nợ vượt số còn phải trả.' : 'Số tiền thu nợ vượt số còn phải thu.');
   }
 
-  void checkRecurring(RecurringRule r) {
-    checkEntry(
-        MoneyEntry(
-            id: r.id,
-            kind: r.kind,
-            amount: r.amount,
-            walletId: r.walletId,
-            date: r.startDate,
-            destinationId: r.destinationId,
-            categoryId: r.categoryId,
-            personId: r.personId,
-            note: r.note),
-        checkDebt: false,
-        checkBalance: false);
-    if (r.endDate != null && dateOnly(r.endDate!).isBefore(dateOnly(r.startDate))) {
-      throw ArgumentError('Ngày kết thúc phải sau ngày bắt đầu.');
-    }
-  }
-
   void checkCategory(MoneyCategory c) {
     if (c.name.trim().isEmpty) throw ArgumentError('Vui lòng nhập tên danh mục.');
     if (categories.any((v) => v.id != c.id && v.income == c.income && _sameName(v.name, c.name))) {
@@ -124,8 +92,7 @@ mixin LedgerRules on LedgerQueries {
 
   void checkCategoryRemovable(String id) {
     if (entries.any((e) => e.categoryId == id) ||
-        budgets.any((b) => b.categoryId == id) ||
-        recurring.any((r) => r.categoryId == id)) {
+        budgets.any((b) => b.categoryId == id)) {
       throw ArgumentError('Danh mục đang được sử dụng.');
     }
   }
@@ -135,7 +102,7 @@ mixin LedgerRules on LedgerQueries {
   }
 
   void checkPersonRemovable(String id) {
-    if (entries.any((e) => e.personId == id) || recurring.any((r) => r.personId == id)) {
+    if (entries.any((e) => e.personId == id)) {
       throw ArgumentError('Đối tượng đang có giao dịch.');
     }
   }

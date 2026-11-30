@@ -10,7 +10,6 @@ const VALIDATORS = {
   people: L.validatePerson,
   entries: L.validateEntry,
   budgets: L.validateBudget,
-  recurring: L.validateRecurring,
 };
 const RESOURCE_KEYS = {
   wallets: 'wallets',
@@ -18,7 +17,6 @@ const RESOURCE_KEYS = {
   people: 'people',
   transactions: 'entries',
   budgets: 'budgets',
-  recurring: 'recurring',
 };
 
 const isEntity = (key) => Object.hasOwn(VALIDATORS, key);
@@ -52,7 +50,6 @@ async function removeWallet(userId, state, id, cascade) {
   await repository.removeWalletDependents(userId, id);
   state.entries = state.entries.filter((e) => e.walletId !== id && e.destinationId !== id);
   state.budgets = state.budgets.filter((b) => b.walletId !== id);
-  state.recurring = state.recurring.filter((r) => r.walletId !== id && r.destinationId !== id);
 }
 
 async function remove(userId, state, key, id, { cascade = false, missingOk = false } = {}) {

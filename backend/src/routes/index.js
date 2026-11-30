@@ -8,6 +8,5 @@ for (const name of RESOURCES) router.use(`/${name}`, requireAuth, resourceRoutes
 router.use('/reports', requireAuth, require('./report.routes'));
 router.use('/sync', requireAuth, require('./sync.routes'));
 router.use('/ai', requireAuth, require('./ai.routes'));
-router.use('/bank', require('./bank.routes'));
 
 module.exports = router;
