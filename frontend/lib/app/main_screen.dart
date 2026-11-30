@@ -10,6 +10,7 @@ import 'package:finance_app/features/ai/presentation/screens/assistant_screen.da
 import 'package:finance_app/features/settings/presentation/screens/account_screen.dart';
 import 'package:finance_app/app/app_drawer.dart';
 import 'package:finance_app/app/main_bottom_nav.dart';
+import 'package:finance_app/app/ai_bubble.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -20,6 +21,9 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int index = 0;
 
+  // Trợ lý AI mở từ bong bóng nổi, để thanh dưới còn 4 mục cân hai bên nút thêm
+  void openAssistant() => openPage(context, const AssistantScreen());
+
   @override
   Widget build(BuildContext context) {
     final storageError = context.select<FinanceProvider, String?>((p) => p.storageError);
@@ -28,9 +32,14 @@ class _MainScreenState extends State<MainScreen> {
             selected: index,
             onSelect: (i) {
               Navigator.pop(context);
-              setState(() => index = i);
+              if (i == 3) {
+                openAssistant();
+              } else {
+                setState(() => index = i);
+              }
             }),
-        body: Center(
+        body: Stack(children: [
+          Center(
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 600),
                 child: Column(children: [
@@ -46,11 +55,13 @@ class _MainScreenState extends State<MainScreen> {
                     HomeScreen(),
                     LedgerScreen(),
                     SizedBox.shrink(),
-                    AssistantScreen(),
+                    SizedBox.shrink(),
                     BudgetsScreen(),
                     AccountScreen()
                   ])),
                 ]))),
+          Positioned.fill(child: AiBubble(onTap: openAssistant)),
+        ]),
         bottomNavigationBar: MainBottomNav(
             currentIndex: index,
             onTap: (i) {

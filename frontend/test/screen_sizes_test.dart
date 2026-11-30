@@ -165,7 +165,7 @@ void main() {
         try {
           await t.pumpWidget(FinanceApp(finance: p, returning: true));
           await wait(t);
-          for (final tab in ['Sổ giao dịch', 'Trợ lý AI', 'Ngân sách', 'Tài khoản', 'Tổng quan']) {
+          for (final tab in ['Sổ giao dịch', 'Ngân sách', 'Tài khoản', 'Tổng quan']) {
             where = 'tab $tab';
             await t.tap(find.descendant(of: find.byType(MainScreen), matching: find.text(tab)).last);
             await wait(t);

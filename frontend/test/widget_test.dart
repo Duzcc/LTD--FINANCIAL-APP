@@ -1,3 +1,4 @@
+import 'package:finance_app/app/main_bottom_nav.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -191,7 +192,7 @@ void main() {
       final p = FinanceProvider();
       await tester.pumpWidget(FinanceApp(finance: p, returning: true));
       await tester.pumpAndSettle();
-      for (final label in ['Sổ giao dịch', 'Trợ lý AI', 'Ngân sách', 'Tài khoản', 'Tổng quan']) {
+      for (final label in ['Sổ giao dịch', 'Ngân sách', 'Tài khoản', 'Tổng quan']) {
         await tester.tap(find.text(label).last);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: label);
@@ -359,6 +360,22 @@ void main() {
     await tester.tap(find.text('Ví của tôi'));
     await tester.pumpAndSettle();
     expect(find.byType(WalletsScreen), findsOneWidget);
+  });
+
+  testWidgets('Trợ lý AI mở từ bong bóng nổi, kéo thả thì dính vào mép', (tester) async {
+    await tester.pumpWidget(FinanceApp(finance: FinanceProvider(), returning: true));
+    await tester.pumpAndSettle();
+    final nav = find.byType(MainBottomNav);
+    expect(find.descendant(of: nav, matching: find.text('Trợ lý AI')), findsNothing);
+    final bubble = find.byKey(const ValueKey('ai-bubble'));
+    final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    expect(tester.getCenter(bubble).dx, greaterThan(width / 2));
+    await tester.drag(bubble, Offset(-width * .7, -150));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(bubble).dx, 12);
+    await tester.tap(bubble);
+    await tester.pumpAndSettle();
+    expect(find.byType(AssistantScreen), findsOneWidget);
   });
 
   testWidgets('Sổ giao dịch và Thêm giao dịch ẩn các mục đã bỏ', (tester) async {
