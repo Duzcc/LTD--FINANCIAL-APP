@@ -22,15 +22,8 @@ class WalletsScreen extends StatelessWidget {
       child: const WalletList());
 }
 
-class WalletList extends StatefulWidget {
+class WalletList extends StatelessWidget {
   const WalletList({super.key});
-  @override
-  State<WalletList> createState() => _WalletListState();
-}
-
-class _WalletListState extends State<WalletList> {
-  bool spendableOnly = false;
-
   @override
   Widget build(BuildContext context) {
     final p = context.watch<FinanceProvider>();
@@ -43,18 +36,19 @@ class _WalletListState extends State<WalletList> {
           Chip(label: Text('${p.wallets.length} ví'), visualDensity: VisualDensity.compact),
         ]),
         const SizedBox(height: 6),
-        Text(spendableOnly ? 'Tài sản có thể dùng ngay' : 'Tổng tài sản', style: const TextStyle(fontSize: 12)),
+        Text(p.excludeSavingsFromTotal ? 'Tài sản có thể dùng ngay' : 'Tổng tài sản',
+            style: const TextStyle(fontSize: 12)),
         for (final unit in units)
           if (p.wallets.any((w) => w.currency == unit))
-            Text(money(p.totalBalance(unit, spendableOnly: spendableOnly), unit),
-                style: Theme.of(context).textTheme.headlineSmall),
+            Text(money(p.totalBalance(unit), unit), style: Theme.of(context).textTheme.headlineSmall),
         SwitchListTile(
+            key: const ValueKey('exclude-savings-from-total'),
             contentPadding: EdgeInsets.zero,
             tileColor: Colors.transparent,
             title: const Text('Chỉ tính tài sản có thể dùng ngay'),
             subtitle: const Text('Bỏ qua ví tiết kiệm khi tính tổng'),
-            value: spendableOnly,
-            onChanged: (v) => setState(() => spendableOnly = v)),
+            value: p.excludeSavingsFromTotal,
+            onChanged: p.setExcludeSavingsFromTotal),
       ])),
       for (final savings in [false, true]) ...[
         SectionTitle(savings ? 'Ví tiết kiệm' : 'Ví cơ bản'),

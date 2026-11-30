@@ -7,7 +7,10 @@ import 'package:finance_app/features/finance/presentation/providers/finance_prov
 import 'package:finance_app/features/transactions/presentation/screens/add_transaction_screen.dart';
 import 'package:finance_app/features/wallets/presentation/screens/create_wallet_screen.dart';
 import 'package:finance_app/features/wallets/presentation/screens/wallet_detail_screen.dart';
+import 'package:finance_app/features/wallets/presentation/screens/wallets_screen.dart';
 import 'package:finance_app/features/wallets/presentation/widgets/adjust_balance_sheet.dart';
+import 'package:finance_app/features/home/presentation/screens/home_screen.dart';
+import 'package:finance_app/core/widgets/finance_ui.dart';
 
 void main() {
   late FinanceProvider p;
@@ -49,6 +52,27 @@ void main() {
   testWidgets('Chi tiết ví không còn biểu đồ số dư cuối mỗi tháng', (t) async {
     await pump(t, const WalletDetailScreen(walletId: 'w'));
     expect(find.text('Số dư cuối mỗi tháng'), findsNothing);
+  });
+
+  testWidgets('Bỏ qua ví tiết kiệm đồng bộ tổng ở Ví của tôi và Tổng quan', (t) async {
+    p.saveWallet(const MoneyWallet(id: 'savings', name: 'Heo đất', opening: 200000, savings: true));
+    await pump(t, const WalletList());
+    expect(find.text(money(300000)), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('exclude-savings-from-total')));
+    await t.pumpAndSettle();
+    expect(p.excludeSavingsFromTotal, isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(Panel).first,
+        matching: find.text(money(100000)),
+      ),
+      findsOneWidget,
+    );
+    expect(p.totalBalance('VND', spendableOnly: false), 300000);
+
+    await pump(t, const HomeScreen());
+    expect(find.text(money(100000)), findsOneWidget);
   });
 
   testWidgets('Điều chỉnh số dư không cho chọn danh mục, ghi thành khoản điều chỉnh', (t) async {
