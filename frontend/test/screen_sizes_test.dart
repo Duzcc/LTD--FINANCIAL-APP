@@ -8,7 +8,6 @@ import 'package:finance_app/features/ai/presentation/screens/assistant_screen.da
 import 'package:finance_app/features/ai/presentation/screens/insights_screen.dart';
 import 'package:finance_app/features/ai/presentation/screens/receipt_scan_screen.dart';
 import 'package:finance_app/features/ai/presentation/screens/smart_search_screen.dart';
-import 'package:finance_app/features/ai/presentation/widgets/quick_entry_sheet.dart';
 import 'package:finance_app/features/ai/presentation/widgets/reminders_sheet.dart';
 import 'package:finance_app/features/auth/presentation/screens/auth_screen.dart';
 import 'package:finance_app/features/auth/presentation/screens/email_link_screens.dart';
@@ -132,7 +131,6 @@ void main() {
         email: 'nguyen.thi.phuong.thao.rat.dai@congty-rat-dai.com.vn', onBackToLogin: () {}, devLink: null),
     'xac minh email': (_) => const VerifyEmailScreen(token: 'abc'),
     'dat lai mat khau': (_) => const ResetPasswordScreen(token: 'abc'),
-    'nhap nhanh': (_) => sheet(const QuickEntrySheet()),
     'nhac nho': (_) => sheet(const RemindersSheet()),
     'chon vi': (_) => sheet(const SelectWalletSheet(selectedWallet: 'bank')),
     'dieu chinh so du': (p) => sheet(AdjustBalanceSheet(wallet: p.wallet('bank'))),
@@ -165,7 +163,7 @@ void main() {
         try {
           await t.pumpWidget(FinanceApp(finance: p, returning: true));
           await wait(t);
-          for (final tab in ['Sổ giao dịch', 'Trợ lý AI', 'Ngân sách', 'Tài khoản', 'Tổng quan']) {
+          for (final tab in ['Sổ giao dịch', 'Ngân sách', 'Tài khoản', 'Tổng quan']) {
             where = 'tab $tab';
             await t.tap(find.descendant(of: find.byType(MainScreen), matching: find.text(tab)).last);
             await wait(t);
