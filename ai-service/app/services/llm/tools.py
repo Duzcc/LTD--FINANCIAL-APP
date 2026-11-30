@@ -45,7 +45,7 @@ TOOL_SPECS: list[dict[str, Any]] = [
             "properties": {
                 "period": {
                     "type": "string",
-                    "enum": ["this_month", "last_month", "last_30_days", "this_year", "custom"],
+                    "enum": ["this_month", "last_month", "last_30_days", "this_year", "last_year", "custom"],
                 },
                 "start": {"type": "string", "description": "YYYY-MM-DD khi period=custom"},
                 "end": {"type": "string", "description": "YYYY-MM-DD (bao gồm) khi period=custom"},
@@ -62,8 +62,22 @@ TOOL_SPECS: list[dict[str, Any]] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "months": {"type": "integer", "description": "Số tháng tính cả tháng này, 3..12, mặc định 3"}
+                "months": {"type": "integer", "description": "Số tháng tính cả tháng này, 3..12, mặc định 3"},
+                "year": {"type": "integer", "description": "Xem 12 tháng của một năm cụ thể, ví dụ 2020 (tùy chọn)"},
             },
+        },
+    },
+    {
+        "name": "get_period_summary",
+        "description": "Tổng hợp thu chi trong một khoảng thời gian bất kỳ (kể cả nhiều năm trước): tổng thu, tổng chi, số "
+        "giao dịch, chi theo danh mục, các khoản chi lớn nhất. Dùng cho câu hỏi về một năm, tháng, quý hay khoảng ngày cụ thể.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "start": {"type": "string", "description": "YYYY-MM-DD, ngày đầu (bao gồm)"},
+                "end": {"type": "string", "description": "YYYY-MM-DD, ngày cuối (bao gồm)"},
+            },
+            "required": ["start", "end"],
         },
     },
     {
@@ -92,6 +106,8 @@ TOOL_SPECS: list[dict[str, Any]] = [
             "properties": {
                 "query": {"type": "string"},
                 "days": {"type": "integer", "description": "Số ngày gần nhất, mặc định 30"},
+                "start": {"type": "string", "description": "YYYY-MM-DD, tìm từ ngày này (tùy chọn)"},
+                "end": {"type": "string", "description": "YYYY-MM-DD, tìm đến hết ngày này (tùy chọn)"},
                 "limit": {"type": "integer"},
             },
         },
@@ -188,7 +204,17 @@ class FinanceToolkit:
     def _show(self, key: str, title: str, chart: dict, **extra: Any) -> None:
         # mỗi công cụ một thẻ biểu đồ, gọi lại thì thay thẻ cũ
         self.actions = [a for a in self.actions if a.get("data", {}).get("key") != key]
-        self.actions.append({"type": "show_report", "data": {"key": key, "title": title, "chart": chart, **extra}})
+        self.actions.append(
+            {
+                "type": "show_report",
+                "data": {
+                    "key": key,
+                    "title": title,
+                    "chart": chart,
+                    **{k: v for k, v in extra.items() if v is not None},
+                },
+            }
+        )
 
     def _local(self, d: datetime) -> datetime:
         if d.tzinfo is None and self.now.tzinfo is not None:
@@ -205,6 +231,8 @@ class FinanceToolkit:
             return today - timedelta(days=29), today + timedelta(days=1)
         if period == "this_year":
             return today.replace(month=1, day=1), today + timedelta(days=1)
+        if period == "last_year":
+            return today.replace(year=today.year - 1, month=1, day=1), today.replace(month=1, day=1)
         if period == "custom" and start:
             s = datetime.fromisoformat(start).replace(tzinfo=self.now.tzinfo)
             e = (
@@ -219,6 +247,51 @@ class FinanceToolkit:
         return sum(
             t.amount for t in self.s.transactions if not t.excluded and t.kind in kinds and s <= self._local(t.date) < e
         )
+
+    def data_range(self) -> dict:
+        dates = [self._local(t.date).date() for t in self.s.transactions]
+        return {
+            "from": min(dates).isoformat() if dates else None,
+            "to": max(dates).isoformat() if dates else None,
+            "transaction_count": len(dates),
+        }
+
+    def get_period_summary(self, start: str, end: str) -> dict:
+        s, e = self._range("custom", start, end)
+        c = self._categories(s, e)
+        income = round(self._sum(s, e, INCOME_KINDS))
+        txs = [t for t in self.s.transactions if not t.excluded and s <= self._local(t.date) < e]
+        big = sorted((t for t in txs if t.kind in EXPENSE_KINDS), key=lambda t: -t.amount)[:5]
+        out = {
+            "from": c["from"],
+            "to": c["to"],
+            "income": income,
+            "expense": c["total"],
+            "net": income - c["total"],
+            "count": len(txs),
+            "categories": c["categories"][:8],
+            "largest_expenses": [
+                {
+                    "date": self._local(t.date).date().isoformat(),
+                    "amount": round(t.amount),
+                    "category": self.names.get(t.categoryId or "", "Khác"),
+                    "note": t.note[:60],
+                }
+                for t in big
+            ],
+            # để AI biết người dùng có dữ liệu từ khi nào, không trả lời bừa là "không có dữ liệu"
+            "data_range": self.data_range(),
+        }
+        rows = [(x["name"], x["amount"]) for x in c["categories"]]
+        if rows:
+            top = rows[:5] + ([("Khác", sum(v for _, v in rows[5:]))] if len(rows) > 5 else [])
+            self._show(
+                "period",
+                f"Cơ cấu chi {s:%d/%m/%Y} - {(e - timedelta(days=1)):%d/%m/%Y}",
+                {"type": "pie", "labels": [k for k, _ in top], "values": [v for _, v in top]},
+                note=f"Thu {_vnd_text(income)}, chi {_vnd_text(c['total'])}, {len(txs)} giao dịch.",
+            )
+        return out
 
     def get_overview(self) -> dict:
         ms, me = self._range("this_month")
@@ -241,6 +314,7 @@ class FinanceToolkit:
                 "expense": round(self._sum(ls, le, EXPENSE_KINDS)),
             },
             "transaction_count": len(self.s.transactions),
+            "data_range": self.data_range(),
         }
 
     def get_category_spending(
@@ -301,9 +375,16 @@ class FinanceToolkit:
             ],
         }
 
-    def spending_trend(self, months: int = 3) -> dict:
+    def spending_trend(self, months: int = 3, year: int | None = None) -> dict:
         n = max(3, min(int(months), 12))
         today = self.now.replace(hour=0, minute=0, second=0, microsecond=0)
+        past = bool(year) and int(year) < today.year
+        if past:
+            # năm đã qua: đủ 12 tháng, tháng cuối là tháng 12 trọn vẹn
+            n = 12
+            today = today.replace(year=int(year), month=12, day=31)
+        elif year and int(year) == today.year:
+            n = max(3, today.month)
         starts = [today.replace(day=1)]
         while len(starts) < n:
             starts.insert(0, (starts[0] - timedelta(days=1)).replace(day=1))
@@ -320,11 +401,12 @@ class FinanceToolkit:
                 }
             )
         if not any(r["expense"] or r["income"] for r in rows):
-            return {"note": f"Chưa có giao dịch nào trong {n} tháng gần đây để so sánh."}
+            where = f"năm {year}" if year else f"{n} tháng gần đây"
+            return {"note": f"Chưa có giao dịch nào trong {where} để so sánh.", "data_range": self.data_range()}
 
-        full = rows[:-1]
+        full = rows if past else rows[:-1]
         prev, last, cur = full[-2], full[-1], rows[-1]
-        projected = _thousand(forecaster.forecast_month(self.s.transactions, self.now).projected)
+        projected = 0 if past else _thousand(forecaster.forecast_month(self.s.transactions, self.now).projected)
         average = _thousand(sum(r["expense"] for r in full) / len(full))
 
         def pct(a: float, b: float) -> int | None:
@@ -346,8 +428,15 @@ class FinanceToolkit:
                 if prev["expense"]
                 else f"{prev['month']} chưa có khoản chi nào."
             ),
-            f"{cur['month']} đến hôm nay đã chi {_vnd_text(cur['expense'])}.",
         ]
+        if past:
+            hi = max(rows, key=lambda r: r["expense"])
+            compare.append(
+                f"Cả năm {year} thu {_vnd_text(sum(r['income'] for r in rows))}, "
+                f"chi {_vnd_text(sum(r['expense'] for r in rows))}; chi nhiều nhất {hi['month']} ({_vnd_text(hi['expense'])})."
+            )
+        else:
+            compare.append(f"{cur['month']} đến hôm nay đã chi {_vnd_text(cur['expense'])}.")
         if moves and moves[-1][2] > moves[-1][1]:
             k, a, b = moves[-1]
             compare.append(f"{k} tăng nhiều nhất: {_vnd_text(a)} → {_vnd_text(b)}.")
@@ -375,15 +464,19 @@ class FinanceToolkit:
         if spikes:
             assess.append("Cần xem lại: " + ", ".join(k for k, _, _ in spikes[-3:]) + " tăng trên 30%.")
 
-        predict = [
-            f"Dự kiến {cur['month']} chi khoảng {_vnd_text(projected)}"
-            + (
-                f", {'cao' if projected > average else 'thấp'} hơn trung bình các tháng trước "
-                f"({_vnd_text(average)}) {abs(pct(projected, average))}%."
-                if average
-                else "."
-            )
-        ]
+        predict = (
+            []
+            if past
+            else [
+                f"Dự kiến {cur['month']} chi khoảng {_vnd_text(projected)}"
+                + (
+                    f", {'cao' if projected > average else 'thấp'} hơn trung bình các tháng trước "
+                    f"({_vnd_text(average)}) {abs(pct(projected, average))}%."
+                    if average
+                    else "."
+                )
+            ]
+        )
 
         top = sorted(
             {k for r in rows for k in r["categories"]}, key=lambda k: -sum(r["categories"].get(k, 0) for r in rows)
@@ -391,7 +484,7 @@ class FinanceToolkit:
         labels = [r["month"].split("/")[0] for r in rows]
         self._show(
             "trend",
-            f"Thu chi {n} tháng gần nhất",
+            f"Thu chi năm {year}" if year else f"Thu chi {n} tháng gần nhất",
             {
                 "type": "bar",
                 "labels": labels,
@@ -400,7 +493,7 @@ class FinanceToolkit:
                     {"name": "Chi", "values": [r["expense"] for r in rows]},
                 ],
             },
-            columns=["Danh mục", *labels, f"{labels[-2]} so {labels[-3]}"],
+            columns=["Danh mục", *labels, f"{last['month'].split('/')[0]} so {prev['month'].split('/')[0]}"],
             rows=[
                 [
                     k,
@@ -413,7 +506,7 @@ class FinanceToolkit:
                 ["Tổng chi", *[r["expense"] for r in rows], change(last["expense"], prev["expense"])],
                 ["Thu nhập", *[r["income"] for r in rows], change(last["income"], prev["income"])],
             ],
-            note=f"{labels[-1]} tính đến {today:%d/%m}, dự kiến cả tháng {_vnd_text(projected)}.",
+            note=None if past else f"{labels[-1]} tính đến {today:%d/%m}, dự kiến cả tháng {_vnd_text(projected)}.",
         )
         return {
             "months": rows,
@@ -537,12 +630,17 @@ class FinanceToolkit:
             "method": f.method,
         }
 
-    def find_transactions(self, query: str = "", days: int = 30, limit: int = 15) -> dict:
-        since = self.now - timedelta(days=max(1, min(days, 3650)))
+    def find_transactions(
+        self, query: str = "", days: int = 30, limit: int = 15, start: str | None = None, end: str | None = None
+    ) -> dict:
+        if start:
+            since, until = self._range("custom", start, end)
+        else:
+            since, until = self.now - timedelta(days=max(1, min(days, 36500))), self.now + timedelta(days=1)
         q = fold(query).strip()
         hits = []
         for t in sorted(self.s.transactions, key=lambda t: t.date, reverse=True):
-            if self._local(t.date) < since:
+            if not since <= self._local(t.date) < until:
                 continue
             hay = fold(f"{t.note} {self.names.get(t.categoryId or '', '')}")
             if q and q not in hay:

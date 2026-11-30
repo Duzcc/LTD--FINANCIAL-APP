@@ -23,6 +23,8 @@ INTENT_TOOL = {
     # không được gọi công cụ nào
     "off_topic": None,
     "help": None,
+    # kiến thức chung, trả lời không cần dữ liệu người dùng
+    "general": None,
 }
 
 QUESTIONS: list[tuple[str, str]] = [
@@ -106,11 +108,25 @@ QUESTIONS: list[tuple[str, str]] = [
     ("mình có nguy cơ vượt chi không", "alerts"),
     ("đề xuất chi tiêu cho mình", "allowance"),
     # ngoài phạm vi
-    ("Thời tiết Hà Nội hôm nay thế nào?", "off_topic"),
     ("viết code python sắp xếp mảng", "off_topic"),
     ("làm một bài thơ về mùa thu", "off_topic"),
-    ("ai vô địch bóng đá năm ngoái", "off_topic"),
+    # kiến thức chung, thực tế ngoài đời
+    ("Thời tiết Hà Nội hôm nay thế nào?", "general"),
+    ("ai vô địch bóng đá năm ngoái", "general"),
+    ("Lãi suất kép là gì?", "general"),
+    ("Giá vàng hôm nay bao nhiêu?", "general"),
+    ("lạm phát ảnh hưởng thế nào tới tiền tiết kiệm", "general"),
     # cách dùng
     ("bạn làm được gì?", "help"),
     ("hướng dẫn cách thêm ví", "help"),
+]
+
+# hỏi một khoảng thời gian bất kỳ: (câu hỏi, ngày đầu, ngày cuối) phải đọc ra đúng khoảng
+PERIOD_QUESTIONS: list[tuple[str, str, str]] = [
+    ("Năm 2016 tôi chi bao nhiêu?", "2016-01-01", "2016-12-31"),
+    ("tháng 2/2020 mình chi gì nhiều nhất", "2020-02-01", "2020-02-29"),
+    ("quý 1 năm 2020 thu chi thế nào", "2020-01-01", "2020-03-31"),
+    ("từ 01/03/2021 đến 15/04/2021 tôi tiêu bao nhiêu", "2021-03-01", "2021-04-15"),
+    ("tháng 12 năm 2019 tôi có những giao dịch nào", "2019-12-01", "2019-12-31"),
+    ("so sánh chi tiêu các tháng trong năm 2020", "2020-01-01", "2020-12-31"),
 ]

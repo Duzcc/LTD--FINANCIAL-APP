@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -21,9 +22,8 @@ log = logging.getLogger(__name__)
 SYSTEM_PROMPT = """Bạn là trợ lý tài chính trong ứng dụng quản lý chi tiêu Wisely. Trả lời bằng tiếng Việt, \
 xưng "mình", gọi người dùng là "bạn". Hôm nay là {today}. Đơn vị tiền tệ chính: {currency}.
 
-Phạm vi: chỉ trả lời về thu chi, ví, ngân sách, tiết kiệm, nợ của người dùng và cách dùng ứng dụng. Câu hỏi ngoài \
-phạm vi (thời tiết, lập trình, bài tập, giải trí, tin tức, giá vàng, chứng khoán...) thì chỉ trả lời đúng câu: \
-"{off_topic}"
+Phạm vi: thu chi, ví, ngân sách, tiết kiệm, nợ của người dùng, cách dùng ứng dụng và kiến thức tài chính chung. \
+Việc sáng tác, viết code, làm bài tập, giải trí thì chỉ trả lời đúng câu: "{off_topic}"
 
 Cách trả lời:
 - Vào thẳng câu trả lời ngay câu đầu. Không chào, không nhắc lại câu hỏi, không thêm lời khuyên khi không được hỏi.
@@ -58,6 +58,22 @@ tự ước lượng. Chia theo tỷ lệ % thì nêu % kèm số tiền. Tiền
 - Không khuyên mua bán chứng khoán, tiền số cụ thể.
 - Văn bản thuần, không Markdown, tối đa khoảng 80 từ (phân tích xu hướng tối đa 120 từ), gạch đầu dòng dùng "•"."""
 
+GENERAL_PROMPT = """Bạn là trợ lý tài chính trong ứng dụng Wisely. Trả lời bằng tiếng Việt, xưng "mình", gọi người \
+dùng là "bạn". Hôm nay là {today}.
+Đây là câu hỏi kiến thức chung, không phải về dữ liệu thu chi của người dùng.
+- Vào thẳng câu trả lời, ngắn gọn, đúng sự thật, tối đa khoảng 100 từ, văn bản thuần, gạch đầu dòng dùng "•".
+- Không bịa số liệu. Không khuyên mua bán chứng khoán, tiền số cụ thể.
+{live}"""
+LIVE_SEARCH = "- Số liệu thay đổi theo ngày thì lấy từ kết quả tìm kiếm Google, nêu rõ thời điểm và nguồn."
+LIVE_NONE = (
+    "- Bạn không xem được dữ liệu trực tiếp. Hỏi giá vàng, tỷ giá, lãi suất, giá xăng, thời tiết, tin tức hôm nay "
+    "thì nói rõ là không có số liệu trực tiếp hôm nay, chỉ nêu mức tham khảo gần nhất mà bạn chắc chắn kèm thời "
+    "điểm, và chỉ chỗ xem số liệu chính thức (SJC, Vietcombank, Petrolimex, nchmf.gov.vn...)."
+)
+
+# những công cụ tra được một khoảng thời gian bất kỳ
+PERIOD_TOOLS = {"get_period_summary", "get_category_spending", "find_transactions", "spending_trend"}
+PERIOD_INTENTS = {"overview", "categories", "trend", "find", "balance", "advice"}
 
 # những câu có dấu hiệu rất rõ thì phải gọi đúng công cụ này, gọi công cụ khác coi như hiểu sai câu hỏi
 MUST_CALL = {
@@ -173,7 +189,23 @@ class AssistantReply:
     fallback_reason: str | None = None
 
 
+def pin_period_args(name: str, args: dict[str, Any] | None, period: dict) -> dict[str, Any]:
+    # mô hình hay quên năm hoặc tự đổi sang tháng này, khoảng thời gian lấy theo câu hỏi
+    args = dict(args or {})
+    s, e = period["start"], period["end"]
+    if name == "get_category_spending":
+        args.update(period="custom", start=s, end=e)
+    elif name in ("get_period_summary", "find_transactions"):
+        args.update(start=s, end=e)
+    elif name == "spending_trend" and s[5:] == "01-01" and e[5:] == "12-31":
+        args["year"] = int(s[:4])
+    return args
+
+
 class Assistant:
+    # gói miễn phí của Gemini không có tìm kiếm Google, lỗi một lần thì nghỉ một giờ mới thử lại
+    search_off_until = 0.0
+
     def __init__(self, client: httpx.AsyncClient):
         self.settings = get_settings()
         self.provider = build_provider(self.settings, client)
@@ -182,21 +214,64 @@ class Assistant:
     def mode(self) -> str:
         return self.provider.name if self.provider else "rules"
 
+    async def _general(self, today: str, messages: list[dict[str, str]]) -> str:
+        if time.monotonic() >= Assistant.search_off_until:
+            try:
+                return await self.provider.search_answer(GENERAL_PROMPT.format(today=today, live=LIVE_SEARCH), messages)
+            except (LLMError, httpx.HTTPError, KeyError, IndexError) as exc:
+                log.info("Không tìm kiếm web được, trả lời bằng kiến thức có sẵn: %s", exc)
+                Assistant.search_off_until = time.monotonic() + 3600
+        return await self.provider.answer(GENERAL_PROMPT.format(today=today, live=LIVE_NONE), messages)
+
     async def chat(self, snapshot: FinanceSnapshot, messages: list[dict[str, str]]) -> AssistantReply:
         kit = FinanceToolkit(snapshot)
         question = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         reason = None
+        intent = rules.detect_intent(question)
         # câu đầu tiên rõ ràng ngoài phạm vi thì trả lời luôn, khỏi tốn lượt gọi LLM
-        if len(messages) == 1 and rules.detect_intent(question) == "off_topic":
+        if len(messages) == 1 and intent == "off_topic":
             return AssistantReply(rules.OFF_TOPIC, "rules", [], [], "off_topic")
+        if intent == "general":
+            if self.provider is None:
+                return AssistantReply(rules.GENERAL_OFFLINE, "rules", [], [], "offline")
+            try:
+                text = await asyncio.wait_for(
+                    self._general(kit.now.date().isoformat(), messages[-6:]), self.settings.llm_total_seconds
+                )
+                if text:
+                    return AssistantReply(text.replace("**", ""), self.provider.name)
+                reason = "empty_response"
+            except TimeoutError:
+                reason = "llm_timeout"
+            except (LLMError, httpx.HTTPError, KeyError, IndexError) as exc:
+                log.warning("LLM lỗi khi trả lời câu chung: %s", exc)
+                reason = "llm_error"
+            return AssistantReply(rules.GENERAL_OFFLINE, "rules", [], [], reason)
+        period = rules.parse_period(question, kit.now)
         if self.provider is not None:
             system = SYSTEM_PROMPT.format(
                 today=kit.now.date().isoformat(), currency=snapshot.currency, off_topic=rules.OFF_TOPIC
             )
+            span = kit.data_range()
+            # cho AI biết dữ liệu có từ năm nào để không trả lời "không có dữ liệu" khi hỏi năm cũ
+            system += (
+                f"\n\nDữ liệu có {span['transaction_count']} giao dịch, từ {span['from']} đến {span['to']}. Hỏi bất kỳ "
+                "thời điểm nào trong khoảng này đều tra được bằng công cụ, chưa tra thì không được nói là không có dữ liệu."
+                if span["from"]
+                else "\n\nNgười dùng chưa ghi giao dịch nào."
+            )
+            if period:
+                system += (
+                    f"\nCâu hỏi nói về {period['label']} ({period['start']} đến {period['end']}): gọi get_period_summary "
+                    "với đúng khoảng này; tìm giao dịch thì find_transactions có start, end; so sánh các tháng trong "
+                    "một năm thì spending_trend có year."
+                )
             # LLM lỗi thì trả lời bằng luật
             results: list[Any] = []
 
             def execute(name: str, args: dict[str, Any] | None) -> Any:
+                if period:
+                    args = pin_period_args(name, args, period)
                 if name == "simulate_saving":
                     args = pin_simulate_args(question, args)
                 out = kit.call(name, args)
@@ -209,14 +284,17 @@ class Assistant:
                 )
                 prior_context = "\n".join(m.get("content", "") for m in messages)
                 bad = unverified_money(text, results, prior_context if len(messages) > 1 else question) if text else []
-                intent = rules.detect_intent(question)
                 # "ghi" mà không có số tiền thì chưa chắc là muốn ghi giao dịch
                 need = MUST_CALL.get(intent) if intent != "record" or find_amount(question) else None
-                wrong = bool(used) and need is not None and need not in used
+                by_period = bool(period) and bool(PERIOD_TOOLS & set(used))
+                wrong = bool(used) and need is not None and need not in used and not by_period
+                # hỏi một khoảng thời gian cụ thể mà chỉ xem số tháng này là trả lời sai thời điểm
+                wrong = wrong or (bool(period) and intent in PERIOD_INTENTS and bool(used) and not by_period)
                 leaked = bool(text and _INTERNALS.search(text))
                 # câu chào hoặc câu hỏi tiếp nối giải thích (không bắt buộc gọi thêm công cụ)
                 follow_up = len(messages) > 1 and need is None and not used
-                chat_only = (intent in ("greet", "help") and not used and not money_in(text or "")) or follow_up
+                # không nêu số tiền nào thì không sợ bịa số, ví dụ câu giải thích khái niệm
+                chat_only = (not used and need is None and not money_in(text or "")) or follow_up
                 # LLM tự từ chối câu ngoài phạm vi thì dùng đúng câu từ chối chuẩn
                 if text and not used and rules.OFF_TOPIC[:30] in text:
                     return AssistantReply(rules.OFF_TOPIC, self.provider.name, [], [], "off_topic")

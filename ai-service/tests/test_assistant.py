@@ -11,7 +11,7 @@ from app.schemas.finance import FinanceSnapshot
 from app.services.llm import rules
 from app.services.llm.assistant import Assistant, money_in, unverified_money
 from app.services.llm.tools import FinanceToolkit
-from ml.data.assistant_eval import QUESTIONS
+from ml.data.assistant_eval import PERIOD_QUESTIONS, QUESTIONS
 
 from .conftest import CATEGORIES, NOW, PEOPLE, WALLETS, make_transactions
 
@@ -334,11 +334,58 @@ def test_muc_ton_nhieu_nhat_tra_loi_gon_kem_cac_khoan_chinh():
     assert all(x["note"] in text for x in top["top_items"])
 
 
-@pytest.mark.parametrize(
-    "question", ["Thời tiết hôm nay thế nào?", "viết code python giúp mình", "bạn có người yêu chưa"]
-)
+@pytest.mark.parametrize("question", ["viết code python giúp mình", "bạn có người yêu chưa"])
 def test_ngoai_pham_vi(question):
     assert rules.detect_intent(question) == "off_topic"
+
+
+@pytest.mark.parametrize("question", ["Thời tiết hôm nay thế nào?", "Lãi suất là gì?", "giá vàng hôm nay"])
+def test_cau_hoi_kien_thuc_chung(question):
+    assert rules.detect_intent(question) == "general"
+
+
+def test_hoi_ve_du_lieu_cua_minh_khong_phai_cau_chung():
+    assert rules.detect_intent("tại sao tháng này chi nhiều thế") != "general"
+    assert rules.detect_intent("lãi suất khoản vay của tôi") != "general"
+
+
+@pytest.mark.parametrize(("question", "start", "end"), PERIOD_QUESTIONS)
+def test_doc_khoang_thoi_gian(question, start, end):
+    p = rules.parse_period(question, NOW)
+    assert p and (p["start"], p["end"]) == (start, end)
+
+
+def test_so_tien_khong_bi_doc_thanh_nam():
+    assert rules.parse_period("ăn trưa 2020đ", NOW) is None
+    assert rules.parse_period("tháng này chi bao nhiêu", NOW) is None
+
+
+def test_tra_cuu_nam_cu():
+    s = snap()
+    old = s.transactions[0].model_copy(
+        update={"date": NOW.replace(year=2016, month=5, day=3), "amount": 777_000, "kind": "expense"}
+    )
+    s.transactions.append(old)
+    kit = FinanceToolkit(s)
+    assert kit.data_range()["from"] == "2016-05-03"
+    text, used = rules.answer("Năm 2016 tôi chi bao nhiêu?", kit)
+    assert used == ["get_period_summary"] and "năm 2016" in text.lower()
+    r = kit.get_period_summary("2016-01-01", "2016-12-31")
+    assert r["count"] == 1 and r["expense"] == 777_000
+    t = kit.spending_trend(year=2016)
+    assert len(t["months"]) == 12 and t["predict"] == []
+    assert kit.find_transactions(start="2016-05-01", end="2016-05-31")["count"] == 1
+    empty, _ = rules.answer("tháng 3/2010 tôi chi bao nhiêu", kit)
+    assert "Không có giao dịch" in empty and "2016-05-03" in empty
+
+
+@pytest.mark.anyio
+async def test_cau_chung_khong_co_llm_thi_bao_ngoai_tuyen(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "llm_provider", "")
+    async with httpx.AsyncClient() as http:
+        r = await Assistant(http).chat(snap(), [{"role": "user", "content": "Lãi suất kép là gì?"}])
+    assert r.reply == rules.GENERAL_OFFLINE and r.tools_used == []
 
 
 def test_co_noi_toi_tien_thi_khong_coi_la_ngoai_pham_vi():

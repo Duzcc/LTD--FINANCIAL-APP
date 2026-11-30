@@ -1,12 +1,92 @@
 from __future__ import annotations
 
+import calendar as _cal
 import re
 import unicodedata
+from datetime import date, timedelta
 
 from app.nlp.entities import find_amount
 from app.nlp.text import fold
 
 from .tools import FinanceToolkit
+
+
+def _month_end(y: int, m: int) -> date:
+    return date(y, m, _cal.monthrange(y, m)[1])
+
+
+def parse_period(question: str, now) -> dict | None:
+    """Khoảng thời gian người dùng nhắc tới trong câu hỏi: năm 2016, tháng 2/2020, quý 1, từ ngày... đến ngày..."""
+    f = fold(question)
+    today = now.date() if hasattr(now, "date") else now
+
+    def d(day, month, year):
+        try:
+            return date(int(year), int(month), int(day))
+        except ValueError:
+            return None
+
+    def out(s, e, label):
+        if s is None or e is None or s > e:
+            return None
+        return {"start": s.isoformat(), "end": e.isoformat(), "label": label}
+
+    dm = r"(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})"
+    if m := re.search(rf"tu\s*(?:ngay\s*)?{dm}\s*(?:den|toi|-)\s*(?:ngay\s*)?{dm}", f):
+        a, b = d(*m.groups()[:3]), d(*m.groups()[3:])
+        return out(a, b, f"từ {a:%d/%m/%Y} đến {b:%d/%m/%Y}" if a and b else "")
+    if m := re.search(
+        r"tu\s*(?:thang\s*)?(\d{1,2})[/\-](\d{4})\s*(?:den|toi|-)\s*(?:thang\s*)?(\d{1,2})[/\-](\d{4})", f
+    ):
+        a1, y1, a2, y2 = map(int, m.groups())
+        if 1 <= a1 <= 12 and 1 <= a2 <= 12:
+            return out(date(y1, a1, 1), _month_end(y2, a2), f"từ tháng {a1}/{y1} đến tháng {a2}/{y2}")
+    if m := re.search(rf"\bngay\s*{dm}", f) or re.search(rf"(?<![\d/]){dm}(?![\d/])", f):
+        x = d(*m.groups())
+        return out(x, x, f"ngày {x:%d/%m/%Y}" if x else "")
+    if m := re.search(r"\bquy\s*([1-4])(?:\s*(?:nam|/|-)?\s*(\d{4}))?", f):
+        qn = int(m.group(1))
+        y = int(m.group(2)) if m.group(2) else today.year
+        return out(date(y, 3 * qn - 2, 1), _month_end(y, 3 * qn), f"quý {qn}/{y}")
+    if m := re.search(r"\bthang\s*(\d{1,2})\s*(?:nam|/|-)\s*(\d{4})", f):
+        mo, y = int(m.group(1)), int(m.group(2))
+        if 1 <= mo <= 12:
+            return out(date(y, mo, 1), _month_end(y, mo), f"tháng {mo}/{y}")
+    if m := re.search(r"(?<![\d/])(\d{1,2})/(\d{4})(?![\d/])", f):
+        mo, y = int(m.group(1)), int(m.group(2))
+        if 1 <= mo <= 12:
+            return out(date(y, mo, 1), _month_end(y, mo), f"tháng {mo}/{y}")
+    if m := re.search(
+        r"\bnam\s*(19\d{2}|20\d{2})\b|(?<![\d/.,])(20\d{2}|19\d{2})(?![\d/.,])(?!\s*(?:k|d|dong|nghin|ngan|tr|trieu|vnd)\b)",
+        f,
+    ):
+        y = int(m.group(1) or m.group(2))
+        return out(date(y, 1, 1), date(y, 12, 31), f"năm {y}")
+    if m := re.search(r"\b(\d{1,2})\s*thang\s*(?:gan day|gan nhat|qua|vua qua|truoc)\b", f):
+        n = max(1, min(int(m.group(1)), 120))
+        y, mo = today.year, today.month - n + 1
+        while mo <= 0:
+            mo += 12
+            y -= 1
+        return out(date(y, mo, 1), today, f"{n} tháng gần đây")
+    if m := re.search(r"\bthang\s*(\d{1,2})\b(?!\s*(?:lan|ngay|nam|/))", f):
+        mo = int(m.group(1))
+        if 1 <= mo <= 12:
+            y = today.year if mo <= today.month else today.year - 1
+            return out(date(y, mo, 1), _month_end(y, mo), f"tháng {mo}/{y}")
+    if re.search(r"\b(nam ngoai|nam truoc|nam roi)\b", f):
+        y = today.year - 1
+        return out(date(y, 1, 1), date(y, 12, 31), f"năm {y}")
+    if re.search(r"\bhom qua\b", f):
+        x = today - timedelta(days=1)
+        return out(x, x, "hôm qua")
+    if re.search(r"\btuan truoc\b", f):
+        s = today - timedelta(days=today.weekday() + 7)
+        return out(s, s + timedelta(days=6), "tuần trước")
+    if re.search(r"\btuan nay\b", f):
+        s = today - timedelta(days=today.weekday())
+        return out(s, today, "tuần này")
+    return None
 
 
 def _vnd(x: float | None) -> str:
@@ -18,6 +98,11 @@ def _vnd(x: float | None) -> str:
 OFF_TOPIC = (
     "Mình chỉ hỗ trợ về thu chi, ngân sách, tiết kiệm và cách dùng ứng dụng nên không trả lời câu này. "
     'Bạn thử hỏi: "Tháng này mục nào tốn nhiều nhất?"'
+)
+
+GENERAL_OFFLINE = (
+    "Câu này cần trợ lý AI trực tuyến để trả lời bằng kiến thức chung, hiện trợ lý đang chạy ngoại tuyến. "
+    "Mình vẫn trả lời được các câu về thu chi, ví, ngân sách của bạn."
 )
 
 HELP = (
@@ -36,10 +121,31 @@ _FINANCE_WORDS = re.compile(
     r"ton|ngon|tong quan|thu nhap|hoa don|dau tu|lai suat|ngan hang|the|app|ung dung|an|uong|ca phe|xang|"
     r"nhieu nhat|it nhat|bao nhieu|so sanh|phan tich|tinh hinh)\b"
 )
-# chủ đề rõ ràng không liên quan, trừ khi câu có nói tới tiền (ví dụ "tiền xem bóng đá tháng này")
+# việc sáng tác, làm bài hộ thì từ chối; còn câu hỏi thực tế để trợ lý AI trả lời bằng kiến thức chung
 _OFF_TOPIC = re.compile(
-    r"\b(thoi tiet|bong da|bai hat|bai tho|lam tho|ke chuyen|truyen cuoi|viet code|lap trinh|python|javascript|"
-    r"dich sang|giai toan|phuong trinh|nau mon|cong thuc nau|choi game|chinh tri|nguoi yeu)\b"
+    r"\b(bai hat|bai tho|lam tho|ke chuyen|truyen cuoi|viet code|lap trinh|python|javascript|"
+    r"dich sang|giai toan|phuong trinh|lam bai tap|viet van|viet bai|choi game|nguoi yeu)\b"
+)
+# hỏi về bản thân người dùng hoặc dữ liệu đã ghi thì phải tra dữ liệu
+_PERSONAL = re.compile(r"\b(tôi|mình|em|tớ|tao|ví của|giao dịch của)\b")
+_PERSONAL_PLAIN = re.compile(r"\b(toi|minh|em|to|tao|vi cua|giao dich cua)\b")
+
+
+def _personal(question: str) -> bool:
+    # bỏ dấu thì "tới", "tối" cũng thành "toi", nên chỉ xét bản bỏ dấu khi người dùng gõ không dấu
+    text = unicodedata.normalize("NFC", question).lower()
+    return bool(_PERSONAL.search(text) or (fold(text) == text and _PERSONAL_PLAIN.search(text)))
+
+
+_GENERAL = re.compile(
+    r"\b(la gi|nghia la|tai sao|vi sao|the nao la|y nghia|khai niem|gia vang|ty gia|lai suat|lam phat|chung khoan|"
+    r"co phieu|bitcoin|tien ao|ngan hang nao|thoi tiet|tin tuc|gia xang|gia dien|thue thu nhap|bao hiem|"
+    r"luong toi thieu|o dau|khi nao|ai la|bao nhieu nguoi)\b"
+)
+# nhắc tới dữ liệu đã ghi thì không phải câu hỏi chung, ví dụ "tại sao tháng này chi nhiều"
+_MINE = re.compile(
+    r"\b(thang nay|thang truoc|tuan nay|tuan truoc|nam nay|nam ngoai|ngan sach|giao dich|danh muc|so du|"
+    r"da chi|chi nhieu|tieu nhieu|vi tien)\b"
 )
 # xét trên chữ có dấu: bỏ dấu thì "mùa thu" thành "mua thu"
 _MONEY_WORDS = re.compile(
@@ -97,10 +203,15 @@ def detect_intent(question: str) -> str:
     f = fold(question)
     if _OFF_TOPIC.search(f) and not _MONEY_WORDS.search(text):
         return "off_topic"
+    if _GENERAL.search(f) and not _personal(question) and not _MINE.search(f):
+        return "general"
     for pattern, intent in INTENTS:
         if re.search(pattern, f):
             return intent
-    return "overview" if _FINANCE_WORDS.search(f) or re.search(r"\d", f) else "off_topic"
+    # có số (trừ số năm như "World Cup 2022") thường là số tiền
+    if _FINANCE_WORDS.search(f) or re.search(r"\d", re.sub(r"\b(19|20)\d{2}\b", "", f)):
+        return "overview"
+    return "overview" if _personal(question) else "general"
 
 
 _SIM_TARGET = re.compile(
@@ -131,6 +242,34 @@ def _has_target(args: dict) -> bool:
     return bool(args["query"] or "reduce_percent" in args)
 
 
+def _answer_period(intent: str, question: str, period: dict, kit: FinanceToolkit):
+    s, e, label = period["start"], period["end"], period["label"]
+    if intent == "trend" and s[5:] == "01-01" and e[5:] == "12-31":
+        t = kit.spending_trend(year=int(s[:4]))
+        if "note" in t:
+            return t["note"], ["spending_trend"]
+        parts = [("So sánh", t["compare"]), ("Đánh giá", t["assess"]), ("Dự đoán", t["predict"])]
+        return "\n".join(f"{h}:\n" + "\n".join(f"• {x}" for x in xs) for h, xs in parts if xs), ["spending_trend"]
+    if intent == "find":
+        r = kit.find_transactions(query="", start=s, end=e, limit=20)
+        if not r["count"]:
+            return f"Không có giao dịch nào trong {label}.", ["find_transactions"]
+        lines = [f"• {t['date']}: {_vnd(t['amount'])} {t['note']}" for t in r["transactions"][:8]]
+        return f"{label.capitalize()} có {r['count']} giao dịch, gần nhất:\n" + "\n".join(lines), ["find_transactions"]
+    if intent in ("overview", "categories", "advice", "trend", "balance"):
+        r = kit.get_period_summary(s, e)
+        if not r["count"]:
+            span = r["data_range"]
+            hint = f" Dữ liệu của bạn có từ {span['from']} đến {span['to']}." if span["from"] else ""
+            return f"Không có giao dịch nào trong {label}.{hint}", ["get_period_summary"]
+        msg = f"{label.capitalize()} bạn thu {_vnd(r['income'])}, chi {_vnd(r['expense'])} ({r['count']} giao dịch)"
+        if r["categories"]:
+            top = r["categories"][0]
+            msg += f", chi nhiều nhất cho {top['name']} {_vnd(top['amount'])} ({round(top['share'] * 100)}%)"
+        return msg + ".", ["get_period_summary"]
+    return None
+
+
 def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
     intent = detect_intent(question)
     if intent == "greet":
@@ -140,6 +279,13 @@ def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
         ), []
     if intent == "off_topic":
         return OFF_TOPIC, []
+    if intent == "general":
+        return GENERAL_OFFLINE, []
+    period = parse_period(question, kit.now)
+    if period:
+        r = _answer_period(intent, question, period, kit)
+        if r:
+            return r
     if intent == "help":
         return HELP, []
     if intent == "trend":

@@ -18,9 +18,9 @@ import httpx
 from app.core.config import get_settings
 from app.schemas.finance import FinanceSnapshot
 from app.services.llm import rules
-from app.services.llm.assistant import Assistant
+from app.services.llm.assistant import PERIOD_TOOLS, Assistant
 
-from .data.assistant_eval import INTENT_TOOL, QUESTIONS
+from .data.assistant_eval import INTENT_TOOL, PERIOD_QUESTIONS, QUESTIONS
 
 
 def snapshot() -> FinanceSnapshot:
@@ -50,7 +50,8 @@ async def eval_llm(delay: float = 0) -> dict:
     rows = []
     async with httpx.AsyncClient() as http:
         a = Assistant(http)
-        for q, want in QUESTIONS:
+        asks = [(q, INTENT_TOOL[w]) for q, w in QUESTIONS] + [(q, "period") for q, _, _ in PERIOD_QUESTIONS]
+        for q, want in asks:
             # gói miễn phí của Gemini giới hạn số lượt gọi mỗi phút
             await asyncio.sleep(delay)
             t0 = time.perf_counter()
@@ -58,7 +59,7 @@ async def eval_llm(delay: float = 0) -> dict:
             rows.append(
                 {
                     "question": q,
-                    "want_tool": INTENT_TOOL[want],
+                    "want_tool": want,
                     "tools": r.tools_used,
                     "provider": r.provider,
                     "fallback": r.fallback_reason,
@@ -66,7 +67,15 @@ async def eval_llm(delay: float = 0) -> dict:
                 }
             )
     by_llm = [r for r in rows if r["provider"] != "rules"]
-    hit = sum((r["want_tool"] in r["tools"]) if r["want_tool"] else not r["tools"] for r in rows)
+    for r in rows:
+        r["ok"] = (
+            bool(PERIOD_TOOLS & set(r["tools"]))
+            if r["want_tool"] == "period"
+            else (r["want_tool"] in r["tools"])
+            if r["want_tool"]
+            else not r["tools"]
+        )
+    hit = sum(r["ok"] for r in rows)
     fallbacks = Counter(r["fallback"] for r in rows if r["fallback"])
     secs = sorted(r["seconds"] for r in rows)
     return {
@@ -92,7 +101,7 @@ def main(argv: list[str] | None = None) -> None:
     for row in result.get("wrong", []):
         print("SAI:", row)
     for row in result.get("rows", []):
-        if (row["want_tool"] not in row["tools"]) if row["want_tool"] else row["tools"]:
+        if not row["ok"]:
             print("SAI:", row["question"], "| cần", row["want_tool"], "| đã gọi", row["tools"], row["fallback"] or "")
 
 

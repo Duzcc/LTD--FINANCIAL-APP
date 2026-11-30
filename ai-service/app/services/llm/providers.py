@@ -29,6 +29,10 @@ class LLMProvider(Protocol):
         max_steps: int = 6,
     ) -> tuple[str, list[str]]: ...
 
+    async def answer(self, system: str, messages: list[dict[str, str]]) -> str: ...
+
+    async def search_answer(self, system: str, messages: list[dict[str, str]]) -> str: ...
+
     async def complete_vision(self, prompt: str, image_b64: str, media_type: str) -> str: ...
 
 
@@ -89,6 +93,15 @@ class AnthropicProvider:
                 )
             convo.append({"role": "user", "content": results})
         raise LLMError("Quá số bước gọi công cụ")
+
+    async def answer(self, system, messages):
+        data = await self._post(
+            {"model": self.s.llm_model, "max_tokens": self.s.llm_max_tokens, "system": system, "messages": messages}
+        )
+        return "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text").strip()
+
+    async def search_answer(self, system, messages):
+        raise LLMError("Chưa bật tìm kiếm web cho Anthropic")
 
     async def complete_vision(self, prompt, image_b64, media_type):
         data = await self._post(
@@ -174,6 +187,41 @@ class OpenAICompatProvider:
                     }
                 )
         raise LLMError("Quá số bước gọi công cụ")
+
+    async def answer(self, system, messages):
+        data = await self._post(
+            {
+                "model": self.model,
+                "messages": [{"role": "system", "content": system}, *messages],
+                "max_tokens": self.s.llm_max_tokens,
+                "temperature": self.temperature,
+            }
+        )
+        return (data["choices"][0]["message"].get("content") or "").strip()
+
+    async def search_answer(self, system, messages):
+        # cổng tương thích OpenAI của Gemini không có Google Search nên gọi thẳng API gốc
+        if "generativelanguage.googleapis.com" not in self.url:
+            raise LLMError("Nhà cung cấp này không có tìm kiếm web")
+        base = self.url.split("/openai")[0]
+        r = await self.http.post(
+            f"{base}/models/{self.model}:generateContent",
+            json={
+                "system_instruction": {"parts": [{"text": system}]},
+                "contents": [
+                    {"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+                    for m in messages
+                ],
+                "tools": [{"google_search": {}}],
+                "generationConfig": {"maxOutputTokens": self.s.llm_max_tokens, "temperature": self.temperature},
+            },
+            headers={"x-goog-api-key": self.s.llm_api_key},
+            timeout=self.s.llm_timeout_seconds,
+        )
+        if r.status_code >= 400:
+            raise LLMError(f"Gemini search {r.status_code}: {r.text[:200]}")
+        parts = r.json()["candidates"][0]["content"]["parts"]
+        return "".join(p.get("text", "") for p in parts).strip()
 
     async def complete_vision(self, prompt, image_b64, media_type):
         data = await self._post(
