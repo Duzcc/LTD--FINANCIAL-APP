@@ -32,6 +32,19 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
   DateTime get periodStart => range == null ? DateTime(month.year, month.month) : dateOnly(range!.start);
   DateTime get periodEnd => range == null ? DateTime(month.year, month.month + 1, 0) : dateOnly(range!.end);
 
+  Future<void> pickTimeRange() async {
+    final selected = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2020),
+        lastDate: DateTime(2100),
+        initialDateRange: range ?? DateTimeRange(start: periodStart, end: periodEnd));
+    if (selected == null || !mounted) return;
+    setState(() {
+      month = DateTime(selected.start.year, selected.start.month);
+      range = DateTimeRange(start: dateOnly(selected.start), end: dateOnly(selected.end));
+    });
+  }
+
   Future<void> openBudgetEditor({MoneyBudget? budget, String? initialCategoryId}) async {
     final selected = await openPage<DateTimeRange>(
         context,
@@ -45,11 +58,12 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     if (selected == null || !mounted) return;
     final start = dateOnly(selected.start);
     final end = dateOnly(selected.end);
+    final firstMonth = DateTime(start.year, start.month);
+    final lastMonth = DateTime(end.year, end.month + 1, 0);
     setState(() {
-      month = DateTime(start.year, start.month);
-      range = start == DateTime(start.year, start.month) && end == DateTime(start.year, start.month + 1, 0)
-          ? null
-          : DateTimeRange(start: start, end: end);
+      month = firstMonth;
+      range =
+          start.year == end.year && start.month == end.month ? null : DateTimeRange(start: firstMonth, end: lastMonth);
     });
   }
 
@@ -89,7 +103,7 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final allBudgets = p.budgets
         .where((b) =>
             b.categoryId != null &&
-            p.budgetMatchesPeriod(b, periodStart, periodEnd) &&
+            p.budgetOverlapsPeriod(b, periodStart, periodEnd) &&
             b.currency == p.currency &&
             p.budgetIncome(b) == income)
         .toList();
@@ -112,10 +126,13 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
     final isCurrent = !today.isBefore(periodStart) && !today.isAfter(periodEnd);
     final daysLeft = isCurrent ? periodEnd.difference(today).inDays + 1 : 0;
     final prev = DateTime(month.year, month.month - 1);
+    final monthTitle = month.year == now.year && month.month == now.month
+        ? 'THÁNG NÀY'
+        : 'THÁNG ${month.month.toString().padLeft(2, '0')}/${month.year}';
     final prevHas = p.budgets.any((b) =>
         b.periodStart == prev && b.periodEnd == DateTime(prev.year, prev.month + 1, 0) && b.currency == p.currency);
     final periodTitle = range == null
-        ? (income ? 'MỤC TIÊU THU THÁNG NÀY' : 'MỤC TIÊU CHI THÁNG NÀY')
+        ? 'MỤC TIÊU ${income ? 'THU' : 'CHI'} $monthTitle'
         : (income ? 'MỤC TIÊU THU KHOẢNG THỜI GIAN' : 'MỤC TIÊU CHI KHOẢNG THỜI GIAN');
     final hasTarget = overall != null || visibleCategoryTarget > 0;
     final target = overall?.amount ?? visibleCategoryTarget;
@@ -124,6 +141,26 @@ class _BudgetsScreenState extends State<BudgetsScreen> {
         title: income ? 'Mục tiêu thu nhập' : 'Mục tiêu chi tiêu',
         child: ListView(padding: const EdgeInsets.all(16), children: [
           const SizedBox(height: 10),
+          Panel(
+              child: Column(children: [
+            if (range == null)
+              MonthPicker(value: month, onChanged: (value) => setState(() => month = DateTime(value.year, value.month)))
+            else
+              Row(children: [
+                const Icon(Icons.date_range_outlined),
+                const SizedBox(width: 8),
+                Expanded(child: Text('${dayLabel(periodStart)} – ${dayLabel(periodEnd)}')),
+                TextButton(onPressed: () => setState(() => range = null), child: const Text('Theo tháng')),
+              ]),
+            Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                    key: const ValueKey('budget-time-filter'),
+                    onPressed: pickTimeRange,
+                    icon: const Icon(Icons.date_range),
+                    label: Text(range == null ? 'Chọn khoảng thời gian' : 'Đổi khoảng thời gian'))),
+          ])),
+          const SizedBox(height: 12),
           TextField(
               key: const ValueKey('budget-search'),
               controller: search,

@@ -301,6 +301,29 @@ void main() {
     p.dispose();
   });
 
+  test('Bộ lọc ngày chỉ giữ ngân sách giao với khoảng đã chọn', () {
+    final p = FinanceProvider();
+    final firstHalf = MoneyBudget(
+        id: 'food-first-half',
+        categoryId: 'food',
+        month: DateTime(2026, 12),
+        amount: 100,
+        startDate: DateTime(2026, 12, 1),
+        endDate: DateTime(2026, 12, 15));
+    final secondHalf = MoneyBudget(
+        id: 'house-second-half',
+        categoryId: 'house',
+        month: DateTime(2026, 12),
+        amount: 200,
+        startDate: DateTime(2026, 12, 16),
+        endDate: DateTime(2026, 12, 31));
+    expect(p.budgetOverlapsPeriod(firstHalf, DateTime(2026, 12, 1), DateTime(2026, 12, 15)), isTrue);
+    expect(p.budgetOverlapsPeriod(secondHalf, DateTime(2026, 12, 1), DateTime(2026, 12, 15)), isFalse);
+    expect(p.budgetOverlapsPeriod(firstHalf, DateTime(2026, 12, 16), DateTime(2026, 12, 31)), isFalse);
+    expect(p.budgetOverlapsPeriod(secondHalf, DateTime(2026, 12, 16), DateTime(2026, 12, 31)), isTrue);
+    p.dispose();
+  });
+
   test('Chỉ cảnh báo khi chi tiêu của đúng ngân sách vừa vượt hạn mức', () async {
     SharedPreferences.setMockInitialValues({});
     final storage = await SharedPreferences.getInstance();

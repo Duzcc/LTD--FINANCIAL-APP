@@ -107,6 +107,12 @@ mixin LedgerQueries {
       b.periodStart == DateTime(start.year, start.month, start.day) &&
       b.periodEnd == DateTime(end.year, end.month, end.day);
 
+  bool budgetOverlapsPeriod(MoneyBudget b, DateTime start, DateTime end) {
+    final firstDay = DateTime(start.year, start.month, start.day);
+    final lastDay = DateTime(end.year, end.month, end.day);
+    return !lastDay.isBefore(firstDay) && !b.periodStart.isAfter(lastDay) && !firstDay.isAfter(b.periodEnd);
+  }
+
   double used(MoneyBudget b) =>
       sumBetween(b.periodStart, DateTime(b.periodEnd.year, b.periodEnd.month, b.periodEnd.day + 1),
           income: budgetIncome(b), walletId: b.walletId, categoryId: b.categoryId, unit: b.currency);
