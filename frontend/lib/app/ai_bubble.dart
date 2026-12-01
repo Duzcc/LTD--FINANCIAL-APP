@@ -19,8 +19,8 @@ class _AiBubbleState extends State<AiBubble> {
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final maxX = box.maxWidth - size - margin, maxY = box.maxHeight - size - margin;
         // mặc định nằm góc dưới bên phải, ngay trên thanh điều hướng
-        Offset clamp(Offset? p) => Offset((p ?? Offset(maxX, maxY)).dx.clamp(margin, maxX),
-            (p ?? Offset(maxX, maxY)).dy.clamp(margin, maxY));
+        Offset clamp(Offset? p) =>
+            Offset((p ?? Offset(maxX, maxY)).dx.clamp(margin, maxX), (p ?? Offset(maxX, maxY)).dy.clamp(margin, maxY));
         final at = clamp(pos);
         return Stack(children: [
           AnimatedPositioned(
