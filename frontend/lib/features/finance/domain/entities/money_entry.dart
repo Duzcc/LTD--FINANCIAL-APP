@@ -21,7 +21,6 @@ class MoneyEntry {
 
   final String? photo;
 
-
   /// Khoản điều chỉnh số dư: thu/chi bù chênh lệch, không có danh mục.
   final bool adjustment;
   MoneyEntry copyWith({String? photo, bool clearPhoto = false}) => MoneyEntry(

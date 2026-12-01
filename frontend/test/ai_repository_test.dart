@@ -64,7 +64,12 @@ void main() {
     server.aiStreams['/api/ai/chat/stream'] = ev({'type': 'step', 'text': 'Đang xem tổng quan thu chi'}) +
         ev({'type': 'delta', 'text': 'Tháng này'}) +
         ev({'type': 'delta', 'text': ' ổn'}) +
-        ev({'type': 'done', 'reply': 'Tháng này ổn', 'source': 'ai-service', 'toolsUsed': ['get_overview']});
+        ev({
+          'type': 'done',
+          'reply': 'Tháng này ổn',
+          'source': 'ai-service',
+          'toolsUsed': ['get_overview']
+        });
     final steps = <String>[];
     var live = '';
     final history = [

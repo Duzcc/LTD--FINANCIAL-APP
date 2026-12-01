@@ -47,10 +47,8 @@ void main() {
     final now = DateTime.now();
     p.preferences(name: 'Nguyễn Thị Phương Thảo Hoàng Anh');
     p.saveWallet(const MoneyWallet(id: 'cash', name: 'Tiền mặt', opening: 2500000));
-    p.saveWallet(const MoneyWallet(
-        id: 'bank',
-        name: 'Tài khoản lương Ngân hàng Ngoại thương Việt Nam',
-        opening: 1234567890000));
+    p.saveWallet(
+        const MoneyWallet(id: 'bank', name: 'Tài khoản lương Ngân hàng Ngoại thương Việt Nam', opening: 1234567890000));
     p.saveWallet(const MoneyWallet(
         id: 'save',
         name: 'Quỹ mua nhà mua xe và đi du lịch châu Âu',

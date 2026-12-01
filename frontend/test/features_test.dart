@@ -92,7 +92,6 @@ void main() {
     expect(() => p.setRate('USD', 0), throwsArgumentError);
     p.dispose();
   });
-
 }
 
 void _monthlyBills() {

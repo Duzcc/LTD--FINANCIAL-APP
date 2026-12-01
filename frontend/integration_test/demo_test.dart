@@ -213,6 +213,5 @@ void main() {
     expect(server.confidence, greaterThanOrEqualTo(0.8));
     debugPrint(
         'Hóa đơn: ${server.merchant} ${server.total} ${server.date} nguồn=${server.source} tin cậy=${server.confidence}');
-
   });
 }

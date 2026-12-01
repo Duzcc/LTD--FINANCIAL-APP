@@ -67,7 +67,8 @@ class ApiClient {
     }
     if (response.statusCode >= 400) {
       await response.stream.drain<void>();
-      throw ApiException(response.statusCode, 'HTTP_${response.statusCode}', 'Có lỗi xảy ra (mã ${response.statusCode}).');
+      throw ApiException(
+          response.statusCode, 'HTTP_${response.statusCode}', 'Có lỗi xảy ra (mã ${response.statusCode}).');
     }
     await for (final line in response.stream.transform(utf8.decoder).transform(const LineSplitter())) {
       if (line.startsWith('data: ')) yield (jsonDecode(line.substring(6)) as Map).cast<String, dynamic>();

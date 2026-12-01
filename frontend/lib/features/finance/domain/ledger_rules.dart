@@ -91,8 +91,7 @@ mixin LedgerRules on LedgerQueries {
   }
 
   void checkCategoryRemovable(String id) {
-    if (entries.any((e) => e.categoryId == id) ||
-        budgets.any((b) => b.categoryId == id)) {
+    if (entries.any((e) => e.categoryId == id) || budgets.any((b) => b.categoryId == id)) {
       throw ArgumentError('Danh mục đang được sử dụng.');
     }
   }
