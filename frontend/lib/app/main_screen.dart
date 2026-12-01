@@ -40,26 +40,26 @@ class _MainScreenState extends State<MainScreen> {
             }),
         body: Stack(children: [
           Center(
-            child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: Column(children: [
-                  if (storageError != null)
-                    SafeArea(
-                        bottom: false,
-                        child: MaterialBanner(content: Text(storageError), actions: [
-                          TextButton(
-                              onPressed: context.read<FinanceProvider>().retrySave, child: const Text('Thử lưu lại'))
-                        ])),
-                  Expanded(
-                      child: IndexedStack(index: index, children: const [
-                    HomeScreen(),
-                    LedgerScreen(),
-                    SizedBox.shrink(),
-                    SizedBox.shrink(),
-                    BudgetsScreen(),
-                    AccountScreen()
-                  ])),
-                ]))),
+              child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: Column(children: [
+                    if (storageError != null)
+                      SafeArea(
+                          bottom: false,
+                          child: MaterialBanner(content: Text(storageError), actions: [
+                            TextButton(
+                                onPressed: context.read<FinanceProvider>().retrySave, child: const Text('Thử lưu lại'))
+                          ])),
+                    Expanded(
+                        child: IndexedStack(index: index, children: const [
+                      HomeScreen(),
+                      LedgerScreen(),
+                      SizedBox.shrink(),
+                      SizedBox.shrink(),
+                      BudgetsScreen(),
+                      AccountScreen()
+                    ])),
+                  ]))),
           Positioned.fill(child: AiBubble(onTap: openAssistant)),
         ]),
         bottomNavigationBar: MainBottomNav(
