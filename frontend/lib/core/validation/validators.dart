@@ -3,7 +3,7 @@ library;
 import 'dart:convert';
 
 final _emailPattern = RegExp(r'^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$');
-final _namePattern = RegExp(r"^\p{L}[\p{L} .'-]*$", unicode: true);
+final _namePattern = RegExp(r"^\p{L}[\p{L} ]*$", unicode: true);
 final _letter = RegExp(r'\p{L}', unicode: true);
 final _digit = RegExp(r'\d');
 final _space = RegExp(r'\s');
