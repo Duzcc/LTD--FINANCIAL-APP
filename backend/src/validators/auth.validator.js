@@ -61,6 +61,7 @@ function profile(body) {
     changes.currency = body.currency;
   }
   if (body.hideBalance !== undefined) changes.hideBalance = body.hideBalance === true;
+  if (body.aiDataSharing !== undefined) changes.aiDataSharing = body.aiDataSharing === true;
   if (body.rates && typeof body.rates === 'object') {
     changes.rates = Object.fromEntries(
       Object.entries(body.rates)

@@ -20,4 +20,8 @@ const aiLimiter = limiter(config.rateLimits.ai, 60 * 1000, 'Bạn thao tác quá
   keyGenerator: (req) => String(req.user?._id || req.ip),
 });
 
-module.exports = { authLimiter, aiLimiter };
+const aiDataLimiter = limiter(config.rateLimits.aiData, 60 * 1000, 'Tra dữ liệu quá nhiều lần.', {
+  keyGenerator: (req) => String(req.user._id),
+});
+
+module.exports = { authLimiter, aiLimiter, aiDataLimiter };

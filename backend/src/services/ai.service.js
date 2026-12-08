@@ -27,8 +27,8 @@ async function status() {
   };
 }
 
-async function chatWithLlm(messages, context) {
-  if (!llm.enabled()) return { reply: rulesReply(context), source: 'rules', actions: [] };
+async function chatWithLlm(messages, context, share = true) {
+  if (!llm.enabled() || !share) return { reply: rulesReply(context), source: 'rules', actions: [] };
   const reply = await llm.ask(messages, context).catch((e) => {
     if (!config.isProduction) console.warn(`llm request failed: ${e.message}`);
     return '';
@@ -61,6 +61,7 @@ async function chatBody(user, messages) {
     snapshot: await aiData.liteSnapshot(user),
     messages,
     data: { url: `${config.aiService.callbackUrl}/api/ai-data`, token: aiData.signToken(user) },
+    shareData: user.aiDataSharing !== false,
   };
 }
 
@@ -81,7 +82,11 @@ async function chat(user, body, requestId) {
       });
   }
   const state = await ledger.loadState(user._id);
-  return remember(user, messages, await chatWithLlm(messages, financialContext(state, user)));
+  return remember(
+    user,
+    messages,
+    await chatWithLlm(messages, financialContext(state, user), user.aiDataSharing !== false),
+  );
 }
 
 async function chatStream(user, body, requestId, res) {
@@ -111,7 +116,7 @@ async function chatStream(user, body, requestId, res) {
   // AI service không chạy thì trả lời bằng cách cũ, gửi cả câu một lần
   if (!result) {
     const state = await ledger.loadState(user._id);
-    result = await chatWithLlm(messages, financialContext(state, user));
+    result = await chatWithLlm(messages, financialContext(state, user), user.aiDataSharing !== false);
     send({ type: 'delta', text: result.reply });
   }
   send({ type: 'done', ...(await remember(user, messages, result)) });

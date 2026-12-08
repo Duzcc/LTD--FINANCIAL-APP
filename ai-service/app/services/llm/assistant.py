@@ -15,6 +15,7 @@ from app.nlp.entities import find_amount
 from app.schemas.finance import DataAccess, FinanceSnapshot
 
 from . import rules
+from .aliases import Aliases
 from .datasource import RemoteSource
 from .providers import LLMError, build_provider
 from .tools import TOOL_SPECS, FinanceToolkit
@@ -234,10 +235,11 @@ class Assistant:
         messages: list[dict[str, str]],
         on_step: Callable[[str], Any] | None = None,
         data: DataAccess | None = None,
+        share_data: bool = True,
     ) -> AssistantReply:
         source = RemoteSource(data, snapshot.resolved_now().tzinfo, self.settings.service_api_key) if data else None
         try:
-            return await self._chat(FinanceToolkit(snapshot, source), snapshot, messages, on_step)
+            return await self._chat(FinanceToolkit(snapshot, source), snapshot, messages, on_step, share_data)
         finally:
             if source:
                 source.close()
@@ -248,7 +250,9 @@ class Assistant:
         snapshot: FinanceSnapshot,
         messages: list[dict[str, str]],
         on_step: Callable[[str], Any] | None,
+        share_data: bool,
     ) -> AssistantReply:
+        alias = Aliases(snapshot.people)
         question = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         reason = None
         intent = rules.detect_intent(question)
@@ -260,10 +264,11 @@ class Assistant:
                 return AssistantReply(rules.GENERAL_OFFLINE, "rules", [], [], "offline")
             try:
                 text = await asyncio.wait_for(
-                    self._general(kit.now.date().isoformat(), messages[-6:]), self.settings.llm_total_seconds
+                    self._general(kit.now.date().isoformat(), alias.mask(messages[-6:])),
+                    self.settings.llm_total_seconds,
                 )
                 if text:
-                    return AssistantReply(text.replace("**", ""), self.provider.name)
+                    return AssistantReply(alias.unmask(text).replace("**", ""), self.provider.name)
                 reason = "empty_response"
             except TimeoutError:
                 reason = "llm_timeout"
@@ -272,7 +277,8 @@ class Assistant:
                 reason = "llm_error"
             return AssistantReply(rules.GENERAL_OFFLINE, "rules", [], [], reason)
         period = rules.parse_period(question, kit.now)
-        if self.provider is not None:
+        # người dùng tắt chia sẻ thì câu về dữ liệu do trợ lý luật trả lời, dữ liệu không ra khỏi máy chủ
+        if self.provider is not None and share_data:
             system = SYSTEM_PROMPT.format(
                 today=kit.now.date().isoformat(), currency=snapshot.currency, off_topic=rules.OFF_TOPIC
             )
@@ -295,6 +301,7 @@ class Assistant:
             results: list[Any] = []
 
             async def execute(name: str, args: dict[str, Any] | None) -> Any:
+                args = alias.unmask(args)
                 if on_step:
                     on_step(name)
                 if period:
@@ -303,12 +310,14 @@ class Assistant:
                     args = pin_simulate_args(question, args)
                 out = await asyncio.to_thread(kit.call, name, args)
                 results.append(out)
-                return as_money_text(out)
+                return alias.mask(as_money_text(out))
 
             try:
                 text, used = await asyncio.wait_for(
-                    self.provider.run(system, messages, TOOL_SPECS, execute), self.settings.llm_total_seconds
+                    self.provider.run(system, alias.mask(messages), TOOL_SPECS, execute),
+                    self.settings.llm_total_seconds,
                 )
+                text = alias.unmask(text)
                 prior_context = "\n".join(m.get("content", "") for m in messages)
                 bad = unverified_money(text, results, prior_context if len(messages) > 1 else question) if text else []
                 # "ghi" mà không có số tiền thì chưa chắc là muốn ghi giao dịch
@@ -340,9 +349,10 @@ class Assistant:
                     else "empty_response"
                 )
                 if bad:
-                    log.warning("LLM đưa ra số không có trong dữ liệu: %s", bad)
+                    # không ghi số tiền hay câu trả lời vào nhật ký vì đó là dữ liệu của người dùng
+                    log.warning("LLM đưa ra %d số không có trong dữ liệu", len(bad))
                 if leaked:
-                    log.warning("LLM nhắc chi tiết kỹ thuật: %s", text[:160])
+                    log.warning("LLM nhắc chi tiết kỹ thuật trong câu trả lời")
             except TimeoutError:
                 log.warning("LLM trả lời quá %ss, dùng trợ lý luật", self.settings.llm_total_seconds)
                 reason = "llm_timeout"

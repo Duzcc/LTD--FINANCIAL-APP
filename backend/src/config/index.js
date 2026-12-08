@@ -26,6 +26,8 @@ const config = {
     auth: Number(process.env.AUTH_RATE_LIMIT) || 50,
     authWindowMs: Number(process.env.AUTH_RATE_WINDOW_MS) || 30 * 1000,
     ai: Number(process.env.AI_RATE_LIMIT) || 30,
+    // một câu hỏi có thể gọi vài chục truy vấn dữ liệu
+    aiData: Number(process.env.AI_DATA_RATE_LIMIT) || 300,
   },
   ai: {
     provider: (process.env.AI_PROVIDER || '').toLowerCase(),

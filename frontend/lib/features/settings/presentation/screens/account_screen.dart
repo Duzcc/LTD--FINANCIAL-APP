@@ -40,6 +40,14 @@ class AccountScreen extends StatelessWidget {
                   _row(
                       context, Icons.lock_reset, 'Đổi mật khẩu', () => openPage(context, const ChangePasswordScreen())),
                   const Divider(indent: 60),
+                  SwitchListTile(
+                      secondary: const RoundIcon(Icons.auto_awesome_outlined),
+                      title: const Text('Cho trợ lý AI đọc dữ liệu chi tiêu'),
+                      subtitle: const Text('Khi bật, số liệu cần cho câu hỏi được gửi tới Google Gemini để trả lời, '
+                          'tên người trong sổ nợ được thay bằng bí danh. Khi tắt, trợ lý chỉ trả lời bằng quy tắc trên máy chủ.'),
+                      value: p.aiDataSharing,
+                      onChanged: p.setAiDataSharing),
+                  const Divider(indent: 60),
                   ListTile(
                       leading: const RoundIcon(Icons.logout, color: AppColors.accentRed),
                       title: const Text('Đăng xuất', style: TextStyle(color: AppColors.accentRed)),

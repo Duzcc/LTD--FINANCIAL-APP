@@ -4,6 +4,7 @@ const config = require('../config');
 const data = require('../services/ai-data.service');
 const asyncHandler = require('../middleware/async-handler');
 const { unauthorized } = require('../utils/errors');
+const { aiDataLimiter } = require('../middleware/rate-limit');
 
 router.use(
   asyncHandler(async (req, _res, next) => {
@@ -13,6 +14,7 @@ router.use(
     req.user = await data.userFromToken(token);
     next();
   }),
+  aiDataLimiter,
 );
 router.post(
   '/transactions',

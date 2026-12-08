@@ -175,6 +175,8 @@ class ChatRequest(SnapshotRequest):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
     # có thì công cụ tự hỏi Backend phần dữ liệu cần, snapshot không còn kèm giao dịch
     data: DataAccess | None = None
+    # false: người dùng không cho gửi dữ liệu chi tiêu tới mô hình bên ngoài
+    share_data: bool = True
 
 
 class ChatResponse(CamelModel):

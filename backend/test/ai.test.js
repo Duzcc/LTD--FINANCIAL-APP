@@ -159,6 +159,7 @@ test('chat gửi snapshot gọn, AI tự hỏi lại dữ liệu cần (không l
   assert.equal(snap.transactions.length, 0);
   assert.equal(snap.wallets.find((w) => w.id === 'cash').balance, -75000);
   assert.match(c.body.data.url, /\/api\/ai-data$/);
+  assert.equal(c.body.shareData, true);
   assert.ok(!JSON.stringify(c.body).includes('ai@test.vn'));
   assert.ok(!JSON.stringify(c.body).includes('password'));
 });
@@ -291,6 +292,16 @@ test('AI hỏi dữ liệu: chỉ trả đúng phần lọc, cộng trong CSDL',
 
   const span = await ask('/span', {});
   assert.equal(span.body.transaction_count, 2);
+});
+
+test('tắt cho AI đọc dữ liệu thì AI service được báo không gửi ra ngoài', { skip: e2e }, async () => {
+  const off = await auth(api().put('/api/auth/me')).send({ aiDataSharing: false });
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+  assert.equal((await auth(api().get('/api/auth/me'))).body.user.aiDataSharing, false);
+  calls.length = 0;
+  await auth(api().post('/api/ai/chat')).send({ messages: [{ role: 'user', content: 'tháng này chi bao nhiêu' }] });
+  assert.equal(calls.find((x) => x.path === '/v1/chat').body.shareData, false);
+  await auth(api().put('/api/auth/me')).send({ aiDataSharing: true });
 });
 
 test('E2E với AI service thật', { skip: !e2e }, async () => {
