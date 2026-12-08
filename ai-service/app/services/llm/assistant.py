@@ -12,9 +12,10 @@ import httpx
 
 from app.core.config import get_settings
 from app.nlp.entities import find_amount
-from app.schemas.finance import FinanceSnapshot
+from app.schemas.finance import DataAccess, FinanceSnapshot
 
 from . import rules
+from .datasource import RemoteSource
 from .providers import LLMError, build_provider
 from .tools import TOOL_SPECS, FinanceToolkit
 
@@ -228,9 +229,26 @@ class Assistant:
         return await self.provider.answer(GENERAL_PROMPT.format(today=today, live=LIVE_NONE), messages)
 
     async def chat(
-        self, snapshot: FinanceSnapshot, messages: list[dict[str, str]], on_step: Callable[[str], Any] | None = None
+        self,
+        snapshot: FinanceSnapshot,
+        messages: list[dict[str, str]],
+        on_step: Callable[[str], Any] | None = None,
+        data: DataAccess | None = None,
     ) -> AssistantReply:
-        kit = FinanceToolkit(snapshot)
+        source = RemoteSource(data, snapshot.resolved_now().tzinfo, self.settings.service_api_key) if data else None
+        try:
+            return await self._chat(FinanceToolkit(snapshot, source), snapshot, messages, on_step)
+        finally:
+            if source:
+                source.close()
+
+    async def _chat(
+        self,
+        kit: FinanceToolkit,
+        snapshot: FinanceSnapshot,
+        messages: list[dict[str, str]],
+        on_step: Callable[[str], Any] | None,
+    ) -> AssistantReply:
         question = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
         reason = None
         intent = rules.detect_intent(question)
@@ -258,7 +276,8 @@ class Assistant:
             system = SYSTEM_PROMPT.format(
                 today=kit.now.date().isoformat(), currency=snapshot.currency, off_topic=rules.OFF_TOPIC
             )
-            span = kit.data_range()
+            # công cụ tra CSDL qua mạng nên chạy ở luồng riêng, không chặn các yêu cầu khác
+            span = await asyncio.to_thread(kit.data_range)
             # cho AI biết dữ liệu có từ năm nào để không trả lời "không có dữ liệu" khi hỏi năm cũ
             system += (
                 f"\n\nDữ liệu có {span['transaction_count']} giao dịch, từ {span['from']} đến {span['to']}. Hỏi bất kỳ "
@@ -275,14 +294,14 @@ class Assistant:
             # LLM lỗi thì trả lời bằng luật
             results: list[Any] = []
 
-            def execute(name: str, args: dict[str, Any] | None) -> Any:
+            async def execute(name: str, args: dict[str, Any] | None) -> Any:
                 if on_step:
                     on_step(name)
                 if period:
                     args = pin_period_args(name, args, period)
                 if name == "simulate_saving":
                     args = pin_simulate_args(question, args)
-                out = kit.call(name, args)
+                out = await asyncio.to_thread(kit.call, name, args)
                 results.append(out)
                 return as_money_text(out)
 
@@ -331,7 +350,7 @@ class Assistant:
                 log.warning("LLM lỗi, dùng trợ lý luật: %s", exc)
                 reason = "llm_error"
             kit.actions.clear()
-        text, used = rules.answer(question, kit)
+        text, used = await asyncio.to_thread(rules.answer, question, kit)
         for name in used if on_step else []:
             on_step(name)
         return AssistantReply(text, "rules", used, kit.actions, reason)

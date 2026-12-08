@@ -38,6 +38,8 @@ const config = {
     url: trimSlash(process.env.AI_SERVICE_URL),
     key: process.env.AI_SERVICE_KEY || '',
     timeoutMs: Number(process.env.AI_SERVICE_TIMEOUT_MS) || 30000,
+    // địa chỉ AI service dùng để hỏi lại dữ liệu từ Backend
+    callbackUrl: trimSlash(process.env.AI_CALLBACK_URL) || `http://localhost:${Number(process.env.PORT) || 3000}`,
   },
   smtp: {
     host: process.env.SMTP_HOST || '',

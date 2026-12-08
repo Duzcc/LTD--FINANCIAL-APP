@@ -63,6 +63,7 @@ Mặc định: máy ảo Android dùng `http://10.0.2.2:3000`; iOS Simulator, ma
 | `JWT_EXPIRES_IN`                                                        | Thời hạn access token (mặc định `15m`); refresh token được xoay vòng riêng                                                                                                                                           |
 | `REFRESH_TOKEN_DAYS`                                                    | Thời hạn refresh token (mặc định 30 ngày)                                                                                                                                                                            |
 | `AI_SERVICE_URL`, `AI_SERVICE_KEY`, `AI_SERVICE_TIMEOUT_MS`             | Địa chỉ và khóa dùng chung của AI service (`ai-service/`). Để trống = các API AI trả 503, app dùng mô hình trên thiết bị                                                                                             |
+| `AI_CALLBACK_URL`                                                       | Địa chỉ Backend để AI service gọi ngược lấy dữ liệu khi trả lời trợ lý (mặc định `http://localhost:PORT`)                                                                                                            |
 | `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`, `AI_MAX_TOKENS` | LLM trực tiếp — chỉ dùng làm dự phòng cho `/api/ai/chat` khi AI service không chạy                                                                                                                                   |
 | `CORS_ORIGINS`                                                          | Danh sách origin của frontend được phép gọi API, phân tách bằng dấu phẩy (`*` = tất cả)                                                                                                                              |
 | `MONGODB_URI`, `MONGODB_DB`                                             | Chuỗi kết nối MongoDB (máy riêng hoặc Atlas `mongodb+srv://…`) và tên db (mặc định `finance_app`). Chuyển dữ liệu từ MongoDB nhúng (`dev:mem`) sang: chạy `npm run dev:mem` ở một terminal, rồi `npm run db:migrate` |
@@ -75,7 +76,7 @@ Mặc định: máy ảo Android dùng `http://10.0.2.2:3000`; iOS Simulator, ma
 ## Danh sách API
 
 Đặc tả đầy đủ: [`docs/openapi.yaml`](docs/openapi.yaml) (cũng phục vụ tại `GET /api/openapi.yaml`, mở bằng Swagger Editor/Postman).
-Backend dựng _snapshot_ dữ liệu (không có email/mật khẩu, đã quy đổi tiền tệ) rồi gửi sang AI service — xem `src/domain/snapshot.js`, `src/integrations/ai-service.client.js`.
+Backend dựng _snapshot_ dữ liệu (không có email/mật khẩu, đã quy đổi tiền tệ) rồi gửi sang AI service — xem `src/domain/snapshot.js`, `src/integrations/ai-service.client.js`. Riêng trợ lý chat, snapshot chỉ còn ví, danh mục, đối tượng, ngân sách; mỗi công cụ của AI gọi ngược `POST /api/ai-data/transactions`, `/totals`, `/span` (mã đọc dữ liệu hạn 2 phút + `X-API-Key`) để Backend lọc và cộng đúng phần cần ngay trong MongoDB — xem `src/services/ai-data.service.js`.
 
 Mọi API, trừ `/api/auth/register|login|verify-email|resend-verification|refresh|forgot-password|reset-password` và `/api/health`, đều cần header `Authorization: Bearer <token>`. Lỗi trả về dạng `{ "error": { "code", "message" } }` với mã HTTP 400, 401, 403, 404, 409, 429, 500 hoặc 503.
 

@@ -14,8 +14,10 @@ function converter(user) {
   };
 }
 
-function buildSnapshot(state, user, { maxTransactions = 15000, now = new Date() } = {}) {
+function buildSnapshot(state, user, { maxTransactions = 15000, now = new Date(), balanceOf, usedOf } = {}) {
   const convert = converter(user);
+  const balance = balanceOf || ((id) => L.balance(state, id));
+  const used = usedOf || ((b) => L.used(state, b));
   const walletCur = Object.fromEntries(state.wallets.map((w) => [w.id, w.currency]));
   const transactions = [];
   const sorted = [...state.entries].sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-maxTransactions);
@@ -45,7 +47,7 @@ function buildSnapshot(state, user, { maxTransactions = 15000, now = new Date() 
         currency: w.currency,
         savings: Boolean(w.savings),
         target: w.target || 0,
-        balance: convert(L.balance(state, w.id), w.currency) ?? 0,
+        balance: convert(balance(w.id), w.currency) ?? 0,
       })),
     categories: state.categories.map((c) => ({ id: c.id, name: c.name, income: Boolean(c.income) })),
     people: state.people.map((p) => ({ id: p.id, name: p.name })),
@@ -56,7 +58,7 @@ function buildSnapshot(state, user, { maxTransactions = 15000, now = new Date() 
         id: b.id,
         categoryId: b.categoryId || null,
         amount: convert(b.amount, b.currency) ?? b.amount,
-        used: convert(L.used(state, b), b.currency) ?? 0,
+        used: convert(used(b), b.currency) ?? 0,
         income: Boolean(b.income),
       })),
   };
@@ -68,4 +70,4 @@ const labeledHistory = (state, limit = 2000) =>
     .slice(-limit)
     .map((e) => ({ text: e.note.slice(0, 500), categoryId: e.categoryId }));
 
-module.exports = { buildSnapshot, labeledHistory };
+module.exports = { buildSnapshot, labeledHistory, converter };

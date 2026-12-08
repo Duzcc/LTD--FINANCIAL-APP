@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 import httpx
@@ -10,7 +10,7 @@ import httpx
 from app.core.config import Settings
 
 log = logging.getLogger(__name__)
-ToolExecutor = Callable[[str, dict[str, Any]], Any]
+ToolExecutor = Callable[[str, dict[str, Any]], Awaitable[Any]]
 
 
 class LLMError(RuntimeError):
@@ -88,7 +88,7 @@ class AnthropicProvider:
                     {
                         "type": "tool_result",
                         "tool_use_id": c["id"],
-                        "content": _dump(execute(c["name"], c.get("input") or {})),
+                        "content": _dump(await execute(c["name"], c.get("input") or {})),
                     }
                 )
             convo.append({"role": "user", "content": results})
@@ -183,7 +183,7 @@ class OpenAICompatProvider:
                     {
                         "role": "tool",
                         "tool_call_id": c.get("id", fn["name"]),
-                        "content": _dump(execute(fn["name"], args)),
+                        "content": _dump(await execute(fn["name"], args)),
                     }
                 )
         raise LLMError("Quá số bước gọi công cụ")

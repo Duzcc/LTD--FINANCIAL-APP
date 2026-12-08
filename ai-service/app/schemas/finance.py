@@ -10,6 +10,11 @@ from .common import Budget, Category, LabeledText, Person, Transaction, Wallet
 DEFAULT_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
+class DataAccess(BaseModel):
+    url: str = Field(max_length=500)
+    token: str = Field(max_length=2000)
+
+
 class FinanceSnapshot(BaseModel):
     currency: str = "VND"
     now: datetime | None = Field(default=None, description="Thời điểm hiện tại của người dùng (có múi giờ).")

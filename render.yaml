@@ -38,6 +38,9 @@ services:
           type: web
           name: nhom3-chitieu-ai
           envVarKey: SERVICE_API_KEY
+      # AI service gọi ngược về đây để tra dữ liệu cho trợ lý
+      - key: AI_CALLBACK_URL
+        value: https://nhom3-chitieu-api.onrender.com
       - key: AI_SERVICE_TIMEOUT_MS
         value: "60000"
       - key: BREVO_API_KEY

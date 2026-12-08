@@ -40,6 +40,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-}
       AI_SERVICE_URL: http://ai-service:8000
       AI_SERVICE_KEY: ${AI_SERVICE_KEY}
+      AI_CALLBACK_URL: http://backend:3000
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURE: ${SMTP_SECURE:-false}

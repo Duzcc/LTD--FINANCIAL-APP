@@ -22,14 +22,22 @@ function startStub() {
   s.get('/health', (_q, r) =>
     r.json({ status: mode === 'down' ? 'down' : 'ok', version: '1.0.0', assistant: 'rules' }),
   );
-  s.post('/v1/chat', (q, r) =>
+  // giống AI service thật: snapshot không có giao dịch, công cụ hỏi lại Backend phần cần
+  s.post('/v1/chat', async (q, r) => {
+    const d = q.body.data;
+    const res = await fetch(`${d.url}/totals`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${d.token}`, 'x-api-key': 'stub-key' },
+      body: JSON.stringify({ kinds: ['expense'], by: ['categoryId'] }),
+    });
+    const { rows } = await res.json();
     r.json({
-      reply: `Có ${q.body.snapshot.transactions.length} giao dịch`,
+      reply: `Có ${rows.reduce((n, x) => n + x.count, 0)} giao dịch`,
       provider: 'rules',
       toolsUsed: ['get_overview'],
       actions: [{ type: 'create_transaction', data: { amount: 1 } }],
-    }),
-  );
+    });
+  });
   s.post('/v1/chat/stream', (_q, r) => {
     r.set('content-type', 'text/event-stream');
     const ev = (e) => r.write(`data: ${JSON.stringify(e)}\n\n`);
@@ -68,6 +76,7 @@ function startStub() {
 let app;
 let api;
 let token;
+let backend;
 const request = require('supertest');
 const { connectTestDb, disconnectTestDb } = require('./helpers/db');
 const { signup } = require('./helpers/auth');
@@ -77,6 +86,11 @@ before(async () => {
   stub = await startStub();
   process.env.AI_SERVICE_URL = process.env.E2E_AI_URL || `http://127.0.0.1:${stub.address().port}`;
   process.env.AI_SERVICE_KEY = process.env.E2E_AI_KEY || 'stub-key';
+  // AI service gọi ngược về Backend nên Backend phải nghe trên một cổng thật
+  backend = await new Promise((resolve) => {
+    const srv = http.createServer((req, res) => app(req, res)).listen(0, () => resolve(srv));
+  });
+  process.env.AI_CALLBACK_URL = `http://127.0.0.1:${backend.address().port}`;
   app = require('../src/app');
   api = () => request(app);
   await connectTestDb('finance_app_ai_test');
@@ -116,6 +130,7 @@ before(async () => {
 after(async () => {
   await disconnectTestDb();
   stub.close();
+  backend.close();
 });
 
 const e2e = Boolean(process.env.E2E_AI_URL);
@@ -127,7 +142,7 @@ test('status báo AI service sẵn sàng', async () => {
   assert.ok(r.body.features.includes('forecast'));
 });
 
-test('chat chuyển tiếp snapshot (không lộ thông tin tài khoản) kèm khóa dịch vụ', { skip: e2e }, async () => {
+test('chat gửi snapshot gọn, AI tự hỏi lại dữ liệu cần (không lộ thông tin tài khoản)', { skip: e2e }, async () => {
   calls.length = 0;
   const r = await auth(api().post('/api/ai/chat')).send({
     messages: [{ role: 'user', content: 'tháng này chi bao nhiêu' }],
@@ -141,7 +156,9 @@ test('chat chuyển tiếp snapshot (không lộ thông tin tài khoản) kèm k
   const snap = c.body.snapshot;
   assert.match(snap.now, /[+-]\d\d:\d\d$/);
   assert.ok(snap.wallets.length && snap.categories.length);
-  assert.equal(snap.transactions[0].note, 'Phở bò');
+  assert.equal(snap.transactions.length, 0);
+  assert.equal(snap.wallets.find((w) => w.id === 'cash').balance, -75000);
+  assert.match(c.body.data.url, /\/api\/ai-data$/);
   assert.ok(!JSON.stringify(c.body).includes('ai@test.vn'));
   assert.ok(!JSON.stringify(c.body).includes('password'));
 });
@@ -243,10 +260,48 @@ test('chat stream lùi về trợ lý luật khi AI service sập', { skip: e2e 
   assert.equal((await auth(api().post('/api/ai/chat/stream')).send({ messages: [] })).status, 400);
 });
 
+test('AI hỏi dữ liệu: chỉ trả đúng phần lọc, cộng trong CSDL', { skip: e2e }, async () => {
+  const aiData = require('../src/services/ai-data.service');
+  const users = require('../src/repositories/user.repository');
+  const user = await users.findById(JSON.parse(Buffer.from(token.split('.')[1], 'base64url')).sub);
+  const ask = (path, body, t = aiData.signToken(user), key = 'stub-key') =>
+    api().post(`/api/ai-data${path}`).set('Authorization', `Bearer ${t}`).set('x-api-key', key).send(body);
+
+  assert.equal((await ask('/totals', {}, token)).status, 401, 'token đăng nhập không dùng thay được');
+  assert.equal((await ask('/totals', {}, undefined, 'sai')).status, 401);
+
+  const pho = await ask('/transactions', { query: 'pho' });
+  assert.deepEqual(
+    pho.body.transactions.map((t) => t.note),
+    ['Phở bò'],
+  );
+  const byCategory = await ask('/transactions', { query: 'đi lại', limit: 5 });
+  assert.deepEqual(
+    byCategory.body.transactions.map((t) => t.id),
+    ['tx2'],
+  );
+  const later = await ask('/transactions', { from: new Date(Date.now() + 86400000).toISOString() });
+  assert.equal(later.body.transactions.length, 0);
+
+  const t = await ask('/totals', { kinds: ['expense'], by: ['categoryId'] });
+  const sums = Object.fromEntries(t.body.rows.map((r) => [r.categoryId, r.amount]));
+  assert.deepEqual(sums, { food: 45000, transport: 30000 });
+  const month = await ask('/totals', { by: ['month', 'note'], tz: '+07:00' });
+  assert.ok(month.body.rows.some((r) => r.note === 'phở bò' && /^\d{4}-\d{2}$/.test(r.month)));
+
+  const span = await ask('/span', {});
+  assert.equal(span.body.transaction_count, 2);
+});
+
 test('E2E với AI service thật', { skip: !e2e }, async () => {
   const c = await auth(api().post('/api/ai/chat')).send({ messages: [{ role: 'user', content: 'ghi giúp grab 30k' }] });
   assert.equal(c.body.source, 'ai-service');
   assert.equal(c.body.actions[0].data.amount, 30000);
+  // số liệu do công cụ của AI tra lại Backend, không có sẵn trong snapshot
+  const q = await auth(api().post('/api/ai/chat')).send({
+    messages: [{ role: 'user', content: 'tháng này tôi chi bao nhiêu' }],
+  });
+  assert.match(q.body.reply, /75[.,]000/, q.body.reply);
   for (const path of ['/api/ai/forecast', '/api/ai/anomalies', '/api/ai/budgets/recommend', '/api/ai/insights']) {
     const r = await auth(api().get(path));
     assert.equal(r.status, 200, `${path}: ${JSON.stringify(r.body)}`);

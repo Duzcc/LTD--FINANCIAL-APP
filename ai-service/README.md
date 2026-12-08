@@ -2,7 +2,7 @@
 
 Dịch vụ AI/ML **độc lập** (Python · FastAPI · scikit-learn) của ứng dụng Quản lý chi tiêu cá nhân.
 Ứng dụng di động **không gọi trực tiếp** dịch vụ này: mọi yêu cầu đi qua backend (xác thực người dùng, lấy dữ liệu),
-backend gửi kèm *snapshot* dữ liệu cần thiết. Dịch vụ **không lưu dữ liệu người dùng** (stateless) nên có thể nhân bản tự do.
+backend gửi kèm *snapshot* dữ liệu cần thiết. Trợ lý chat không nhận cả lịch sử giao dịch: mỗi công cụ hỏi lại Backend (`data.url`, `data.token`) đúng khoảng ngày, loại giao dịch, từ khóa nó cần, xem `app/services/llm/datasource.py`. Dịch vụ **không lưu dữ liệu người dùng** (stateless) nên có thể nhân bản tự do.
 
 ```
 Flutter app ──HTTPS/JWT──▶ Backend (Node/Express, MongoDB) ──X-API-Key──▶ AI service (FastAPI)

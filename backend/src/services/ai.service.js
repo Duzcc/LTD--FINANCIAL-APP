@@ -7,6 +7,7 @@ const { financialContext, rulesReply } = require('../domain/financial-context');
 const validate = require('../validators/ai.validator');
 const { localIso } = require('../utils/time');
 const { ChatMessage } = require('../models');
+const aiData = require('./ai-data.service');
 
 const SERVICE_FEATURES = ['chat', 'categorize', 'forecast', 'anomalies', 'budgets', 'search', 'receipts'];
 
@@ -54,11 +55,19 @@ async function remember(user, messages, r) {
   return r;
 }
 
+// gửi AI phần dữ liệu nhỏ, giao dịch để công cụ của AI tự hỏi lại đúng phần cần
+async function chatBody(user, messages) {
+  return {
+    snapshot: await aiData.liteSnapshot(user),
+    messages,
+    data: { url: `${config.aiService.callbackUrl}/api/ai-data`, token: aiData.signToken(user) },
+  };
+}
+
 async function chat(user, body, requestId) {
   const messages = validate.chatMessages(body.messages);
-  const state = await ledger.loadState(user._id);
   if (aiService.enabled()) {
-    const r = await aiService.chat({ snapshot: buildSnapshot(state, user), messages }, { requestId }).catch((e) => {
+    const r = await aiService.chat(await chatBody(user, messages), { requestId }).catch((e) => {
       if (e.code !== 'AI_UNAVAILABLE') throw e;
       return null;
     });
@@ -71,12 +80,12 @@ async function chat(user, body, requestId) {
         actions: r.actions,
       });
   }
+  const state = await ledger.loadState(user._id);
   return remember(user, messages, await chatWithLlm(messages, financialContext(state, user)));
 }
 
 async function chatStream(user, body, requestId, res) {
   const messages = validate.chatMessages(body.messages);
-  const state = await ledger.loadState(user._id);
   res.set({
     'content-type': 'text/event-stream; charset=utf-8',
     'cache-control': 'no-cache',
@@ -89,7 +98,7 @@ async function chatStream(user, body, requestId, res) {
     await aiService
       .stream(
         '/v1/chat/stream',
-        { snapshot: buildSnapshot(state, user), messages },
+        await chatBody(user, messages),
         (e) => {
           if (e.type !== 'done') return send(e);
           const { reply, provider, toolsUsed, actions } = e;
@@ -101,6 +110,7 @@ async function chatStream(user, body, requestId, res) {
   }
   // AI service không chạy thì trả lời bằng cách cũ, gửi cả câu một lần
   if (!result) {
+    const state = await ledger.loadState(user._id);
     result = await chatWithLlm(messages, financialContext(state, user));
     send({ type: 'delta', text: result.reply });
   }

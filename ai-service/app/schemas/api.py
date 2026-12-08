@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from .common import Category, LabeledText, Person, Wallet
-from .finance import FinanceSnapshot
+from .finance import DataAccess, FinanceSnapshot
 
 
 class CamelModel(BaseModel):
@@ -173,6 +173,8 @@ class ChatMessage(CamelModel):
 
 class ChatRequest(SnapshotRequest):
     messages: list[ChatMessage] = Field(min_length=1, max_length=30)
+    # có thì công cụ tự hỏi Backend phần dữ liệu cần, snapshot không còn kèm giao dịch
+    data: DataAccess | None = None
 
 
 class ChatResponse(CamelModel):
