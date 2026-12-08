@@ -178,6 +178,18 @@ TOOL_SPECS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "recent_expenses",
+        "description": "Các khoản chi vừa ghi gần nhất (mới nhất trước). Có after_amount thì lấy các khoản ghi sau "
+        "khoản có số tiền đó, ví dụ 'sau khoản 100k tôi chi gì'.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "limit": {"type": "integer", "description": "Số khoản, mặc định 5"},
+                "after_amount": {"type": "number", "description": "Số tiền của khoản làm mốc (tùy chọn)"},
+            },
+        },
+    },
+    {
         "name": "compare_with_last_month",
         "description": "So chi tiêu từ đầu tháng đến nay với cùng số ngày của tháng trước, kèm các danh mục tăng / "
         "giảm nhiều nhất (lý do chênh lệch).",
@@ -816,6 +828,37 @@ class FinanceToolkit:
             self.actions = [a for a in self.actions if a["type"] != "show_transactions"]
             self.actions.append({"type": "show_transactions", "data": {"ids": [h["id"] for h in hits]}})
         return {"count": len(hits), "transactions": hits}
+
+    def recent_expenses(self, limit: int = 5, after_amount: float | None = None) -> dict:
+        limit = max(1, min(int(limit or 5), 20))
+        rows = self.src.fetch(self.now - timedelta(days=90), None, EXPENSE_KINDS, limit=200, order="date_desc")
+        anchor = None
+        if after_amount not in (None, ""):
+            # mốc là lần gần nhất ghi đúng số tiền đó, các khoản đứng trước nó trong danh sách là ghi sau
+            i = next((i for i, t in enumerate(rows) if abs(t.amount - float(after_amount)) < 1), None)
+            if i is None:
+                return {
+                    "count": 0,
+                    "note": f"Không thấy khoản chi {_vnd_text(float(after_amount))} nào trong 90 ngày qua.",
+                }
+            anchor, rows = rows[i], rows[:i]
+        show = lambda t: {
+            "id": t.id,
+            "date": self._local(t.date).date().isoformat(),
+            "amount": round(t.amount),
+            "category": self.names.get(t.categoryId or "", "Khác"),
+            "note": t.note[:80],
+        }
+        picked = [show(t) for t in rows[:limit]]
+        if picked:
+            self.actions = [a for a in self.actions if a["type"] != "show_transactions"]
+            self.actions.append({"type": "show_transactions", "data": {"ids": [x["id"] for x in picked]}})
+        return {
+            "count": len(picked),
+            "total": round(sum(x["amount"] for x in picked)),
+            "after": show(anchor) if anchor else None,
+            "expenses": picked,
+        }
 
     def get_spending_allowance(self) -> dict:
         ms, me = self._range("this_month")

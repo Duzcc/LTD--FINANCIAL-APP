@@ -181,3 +181,17 @@ def test_hoi_rieng_mot_danh_muc_viet_tat():
     assert rules.mentioned_category("lương tháng này bao nhiêu", k.spend_names) is None
     text, used = rules.answer("cf tháng này hết bao nhiêu", k)
     assert text.startswith("Tháng này bạn chi") and "cho Cà phê" in text and used == ["get_category_spending"]
+
+
+def test_vua_chi_gi_va_sau_khoan_nao():
+    data = snap()
+    data.transactions += [
+        Transaction(id="x1", kind="expense", amount=100_000, date=NOW, categoryId="health", note="thuốc"),
+        Transaction(id="x2", kind="expense", amount=500_000, date=NOW + timedelta(minutes=5), categoryId="self"),
+    ]
+    k = FinanceToolkit(data)
+    assert rules.detect_intent("tôi vừa chi gì") == "recent"
+    text, used = rules.answer("tôi vừa chi gì", k)
+    assert used == ["recent_expenses"] and text.startswith("Khoản bạn vừa chi: 500.000đ cho Bản thân")
+    text, _ = rules.answer("tôi vừa chi bao nhiêu sau cái 100.000", k)
+    assert "Sau khoản 100.000đ (Sức khỏe)" in text and "500.000đ cho Bản thân" in text and "thuốc" not in text

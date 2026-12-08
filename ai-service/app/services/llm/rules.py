@@ -175,6 +175,10 @@ INTENTS: list[tuple[str, str]] = [
     (r"\b(xu huong|so sanh|bien dong|qua cac thang|cac thang|phan tich chi tieu|bao cao)\b", "trend"),
     (r"\b(so du|con bao nhieu tien|tong tai san)\b", "balance"),
     (
+        r"\b(vua chi|vua tieu|vua mua|vua ghi|vua tra|moi chi|moi ghi|gan nhat|moi nhat|lan cuoi|sau (cai|khoan|lan))\b",
+        "recent",
+    ),
+    (
         r"\b(dinh ky|co dinh|thue bao|goi dang ky|subscription|lap lai|tra hang thang|dong hang thang|"
         r"hang thang phai)\b",
         "recurring",
@@ -359,6 +363,33 @@ def answer(question: str, kit: FinanceToolkit, previous: str = "") -> tuple[str,
             return t["note"], ["spending_trend"]
         parts = [("So sánh", t["compare"]), ("Đánh giá", t["assess"]), ("Dự đoán", t["predict"])]
         return "\n".join(f"{h}:\n" + "\n".join(f"• {x}" for x in xs) for h, xs in parts if xs), ["spending_trend"]
+    if intent == "recent":
+        amt = find_amount(question)
+        r = kit.recent_expenses(after_amount=float(amt.value) if amt and amt.value >= 1000 else None)
+        if "note" in r:
+            return r["note"], ["recent_expenses"]
+        if not r["count"]:
+            after = r["after"]
+            return (
+                f"Sau khoản {_vnd(after['amount'])} ngày {_day(after['date'])} bạn chưa ghi khoản chi nào."
+                if after
+                else "90 ngày qua bạn chưa ghi khoản chi nào."
+            ), ["recent_expenses"]
+        item = lambda x: (
+            f"{_vnd(x['amount'])} cho {x['category']}"
+            + (f" ({x['note']})" if x["note"] else "")
+            + f", ngày {_day(x['date'])}"
+        )
+        if r["after"]:
+            head = (
+                f"Sau khoản {_vnd(r['after']['amount'])} ({r['after']['category']}), bạn chi thêm {_vnd(r['total'])}:"
+            )
+            return head + "\n" + "\n".join(f"• {item(x)}" for x in r["expenses"]), ["recent_expenses"]
+        first, rest = r["expenses"][0], r["expenses"][1:3]
+        msg = f"Khoản bạn vừa chi: {item(first)}."
+        if rest:
+            msg += "\nTrước đó:\n" + "\n".join(f"• {item(x)}" for x in rest)
+        return msg, ["recent_expenses"]
     if intent == "compare":
         c = kit.compare_with_last_month()
         if not c["last_month_same_days"]:

@@ -2,11 +2,12 @@
 # Render > New > Blueprint > chọn repo này; điền các biến có sync: false khi được hỏi.
 services:
   - type: web
-    name: nhom3-chitieu-ai
+    name: nhom3-chitieu-ai-us
     runtime: docker
     rootDir: ai-service
     plan: free
-    region: singapore
+    # Gemini từ chối gọi từ máy chủ Render ở Singapore ("User location is not supported") nên đặt ở Mỹ
+    region: oregon
     healthCheckPath: /health
     # gói miễn phí chỉ có 512 MB RAM nên chạy 1 worker
     dockerCommand: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
@@ -15,6 +16,16 @@ services:
         value: production
       - key: SERVICE_API_KEY
         generateValue: true
+      - key: LLM_PROVIDER
+        value: openai
+      - key: LLM_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: LLM_MODEL
+        value: gemini-3.5-flash-lite
+      - key: LLM_FALLBACK_MODELS
+        value: gemini-3.1-flash-lite,gemini-3.5-flash
+      - key: LLM_API_KEY
+        sync: false
 
   - type: web
     name: nhom3-chitieu-api
@@ -30,13 +41,13 @@ services:
         generateValue: true
       - key: CORS_ORIGINS
         value: "*"
-      # địa chỉ công khai của nhom3-chitieu-ai, dạng https://nhom3-chitieu-ai.onrender.com
+      # địa chỉ công khai của nhom3-chitieu-ai-us, dạng https://nhom3-chitieu-ai-us.onrender.com
       - key: AI_SERVICE_URL
         sync: false
       - key: AI_SERVICE_KEY
         fromService:
           type: web
-          name: nhom3-chitieu-ai
+          name: nhom3-chitieu-ai-us
           envVarKey: SERVICE_API_KEY
       # AI service gọi ngược về đây để tra dữ liệu cho trợ lý
       - key: AI_CALLBACK_URL

@@ -37,6 +37,8 @@ khoản chính trong mục đó (top_items) nếu có.
 - Hỏi xu hướng, so sánh các tháng, biến động, phân tích hay báo cáo chi tiêu: gọi spending_trend. Bảng và biểu đồ \
 đã hiện dưới câu trả lời nên không chép lại bảng. Viết đúng 3 phần, mỗi phần 1-3 gạch đầu dòng lấy từ compare, \
 assess, predict: "So sánh:", "Đánh giá:", "Dự đoán:".
+- Hỏi vừa chi gì, khoản gần nhất, sau khoản X chi gì: gọi recent_expenses (có số tiền mốc thì after_amount), nêu \
+khoản mới nhất trước, kèm danh mục, ghi chú và ngày; không trả lời bằng tổng chi tháng.
 - So với tháng trước nhiều hơn hay ít hơn, vì sao: gọi compare_with_last_month (so cùng số ngày), nêu chênh lệch \
 và 1-2 danh mục tăng hoặc giảm nhiều nhất làm lý do.
 - Muốn để dành một số tiền mỗi tháng: gọi savings_goal. Đã đạt (reached) thì nói rõ không cần cắt gì; chưa đạt \
@@ -89,6 +91,7 @@ PERIOD_TOOLS = {"get_period_summary", "get_category_spending", "find_transaction
 PERIOD_INTENTS = {"overview", "categories", "trend", "find", "balance", "advice"}
 
 FIXED_ANSWER = {
+    "recent",
     "compare",
     "goal",
     "budget",
@@ -119,6 +122,7 @@ MUST_CALL = {
     "alerts": "spending_alerts",
     "recurring": "recurring_expenses",
     "compare": "compare_with_last_month",
+    "recent": "recent_expenses",
     "goal": "savings_goal",
 }
 
