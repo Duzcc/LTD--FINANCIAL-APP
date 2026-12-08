@@ -4,7 +4,9 @@ import 'package:finance_app/core/validation/validators.dart';
 void main() {
   test('Họ tên: bắt buộc, 2–50 ký tự, chỉ chữ cái', () {
     expect(validateName('Nguyễn Văn An'), isNull);
-    expect(validateName("  Đỗ   Thị O'Neil "), isNull);
+    expect(validateName('  Đỗ   Thị  An '), isNull);
+    // chỉ nhận chữ cái và khoảng trắng, dấu nháy hay gạch nối đều bị từ chối
+    expect(validateName("O'Neil"), contains('chữ cái'));
     expect(validateName(''), isNotNull);
     expect(validateName('A'), contains('2 ký tự'));
     expect(validateName('a' * 51), contains('50'));
