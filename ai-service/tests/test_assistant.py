@@ -135,7 +135,7 @@ def test_tro_ly_luat_tra_loi_thoi_quen():
 
 
 @pytest.mark.anyio
-async def test_ollama_goi_nham_cong_cu_thi_dung_luat(monkeypatch):
+async def test_mo_hinh_goi_nham_cong_cu_thi_dung_luat(monkeypatch):
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         if body["messages"][-1]["role"] != "tool":
@@ -143,7 +143,7 @@ async def test_ollama_goi_nham_cong_cu_thi_dung_luat(monkeypatch):
         return httpx.Response(200, json={"choices": [{"message": {"content": "Bạn tiêu đều mọi ngày."}}]})
 
     s = get_settings()
-    for k, v in {"llm_provider": "ollama", "llm_model": "", "llm_base_url": ""}.items():
+    for k, v in {"llm_provider": "openai", "llm_model": "m", "llm_base_url": "http://llm.test/v1"}.items():
         monkeypatch.setattr(s, k, v)
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         r = await Assistant(http).chat(snap(), [{"role": "user", "content": "cuối tuần mình có tiêu nhiều hơn không"}])
@@ -227,7 +227,7 @@ async def test_ollama_cham_qua_thi_dung_luat(monkeypatch):
 
 
 @pytest.mark.anyio
-async def test_ollama_doi_so_lan_thanh_phan_tram_van_tinh_dung(monkeypatch):
+async def test_mo_hinh_doi_so_lan_thanh_phan_tram_van_tinh_dung(monkeypatch):
     seen: list[dict] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -239,13 +239,14 @@ async def test_ollama_doi_so_lan_thanh_phan_tram_van_tinh_dung(monkeypatch):
         return httpx.Response(200, json={"choices": [{"message": {"content": seen[-1]["summary"][0]}}]})
 
     s = get_settings()
-    for k, v in {"llm_provider": "ollama", "llm_model": "", "llm_base_url": ""}.items():
+    # mô hình nhỏ (ollama) không đọc câu mô phỏng nên thử với mô hình qua API
+    for k, v in {"llm_provider": "openai", "llm_model": "m", "llm_base_url": "http://llm.test/v1"}.items():
         monkeypatch.setattr(s, k, v)
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         q = "Nếu bớt trà sữa xuống 2 lần thì tiết kiệm được bao nhiêu?"
         r = await Assistant(http).chat(snap(), [{"role": "user", "content": q}])
     assert seen[0]["by_frequency"]["suggested_times_per_month"] == 2 and seen[0]["by_percent"] == []
-    assert r.provider == "ollama" and "còn 2 lần" in r.reply
+    assert r.provider == "openai" and "còn 2 lần" in r.reply
 
 
 def test_mo_phong_bot_chung_va_chi_theo_phan_tram():

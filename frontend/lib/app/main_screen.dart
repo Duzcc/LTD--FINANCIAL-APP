@@ -11,6 +11,7 @@ import 'package:finance_app/features/settings/presentation/screens/account_scree
 import 'package:finance_app/app/app_drawer.dart';
 import 'package:finance_app/app/main_bottom_nav.dart';
 import 'package:finance_app/app/ai_bubble.dart';
+import 'package:finance_app/core/services/notification_service.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -23,6 +24,16 @@ class _MainScreenState extends State<MainScreen> {
 
   // Trợ lý AI mở từ bong bóng nổi, để thanh dưới còn 4 mục cân hai bên nút thêm
   void openAssistant() => openPage(context, const AssistantScreen());
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ask = NotificationService.instance.pending;
+      NotificationService.instance.pending = null;
+      if (ask != null && mounted) openPage(context, AssistantScreen(ask: ask));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

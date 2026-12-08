@@ -42,6 +42,7 @@ class Transaction(BaseModel):
     kind: Kind
     amount: float = Field(ge=0)
     date: datetime
+    dueDate: datetime | None = None
     categoryId: str | None = None
     personId: str | None = None
     walletId: str | None = None

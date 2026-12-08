@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = ""
     llm_base_url: str = ""
+    # gói miễn phí giới hạn số lần gọi theo từng model, hết lượt model chính thì thử lần lượt các model này
+    llm_fallback_models: str = ""
     llm_max_tokens: int = 900
     llm_timeout_seconds: float = 45.0
     # cả lượt hỏi phải xong trước AI_SERVICE_TIMEOUT_MS (30s) của backend, quá thì trả lời bằng luật

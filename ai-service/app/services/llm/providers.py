@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
@@ -136,11 +137,27 @@ class OpenAICompatProvider:
         base = (settings.llm_base_url or self.default_url).rstrip("/")
         self.url = base + "/chat/completions" if base.endswith(("/v1", "/openai")) else base + "/v1/chat/completions"
 
+    # model báo hết lượt hoặc quá tải thì nghỉ một phút, các lượt hỏi sau đi thẳng sang model dự phòng
+    resting: dict[str, float] = {}
+
+    def _models(self, asked: str) -> list[str]:
+        spare = [m.strip() for m in self.s.llm_fallback_models.split(",") if m.strip() and m.strip() != asked]
+        ready = [m for m in [asked, *spare] if self.resting.get(m, 0) <= time.monotonic()]
+        return ready or [asked]
+
     async def _post(self, payload: dict[str, Any]) -> dict[str, Any]:
         headers = {"content-type": "application/json"}
         if self.s.llm_api_key:
             headers["authorization"] = f"Bearer {self.s.llm_api_key}"
-        r = await self.http.post(self.url, json=payload, headers=headers, timeout=self.s.llm_timeout_seconds)
+        for model in self._models(payload["model"]):
+            r = await self.http.post(
+                self.url, json={**payload, "model": model}, headers=headers, timeout=self.s.llm_timeout_seconds
+            )
+            # 429 hết lượt, 503 model đang quá tải: đều thử model khác được
+            if r.status_code not in (429, 503):
+                break
+            self.resting[model] = time.monotonic() + 60
+            log.info("Model %s hết lượt, thử model dự phòng", model)
         if r.status_code >= 400:
             raise LLMError(f"OpenAI-compatible {r.status_code}: {r.text[:300]}")
         return r.json()

@@ -29,7 +29,7 @@ def anyio_backend():
 
 def _settings(monkeypatch):
     s = get_settings()
-    for k, v in {"llm_provider": "ollama", "llm_model": "", "llm_base_url": ""}.items():
+    for k, v in {"llm_provider": "openai", "llm_model": "m", "llm_base_url": "http://llm.test/v1"}.items():
         monkeypatch.setattr(s, k, v)
 
 
@@ -57,7 +57,7 @@ async def test_mo_hinh_ngoai_khong_thay_ten_that(monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
         r = await Assistant(http).chat(data, [{"role": "user", "content": "Linh còn nợ mình bao nhiêu?"}])
     assert sent and not any("Linh" in s or "Hà" in s for s in sent)
-    assert r.provider == "ollama" and r.reply == "Linh còn nợ bạn."
+    assert r.provider == "openai" and r.reply == "Linh còn nợ bạn."
 
 
 @pytest.mark.anyio

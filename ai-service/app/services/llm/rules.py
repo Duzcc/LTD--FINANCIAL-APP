@@ -74,6 +74,10 @@ def parse_period(question: str, now) -> dict | None:
         if 1 <= mo <= 12:
             y = today.year if mo <= today.month else today.year - 1
             return out(date(y, mo, 1), _month_end(y, mo), f"tháng {mo}/{y}")
+    # "so với tháng trước" là phép so sánh, không phải hỏi riêng tháng trước
+    if re.search(r"\bthang (truoc|roi|vua roi)\b", f) and not re.search(r"\b(so voi|voi|hon|bang)\s+thang", f):
+        y, mo = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
+        return out(date(y, mo, 1), _month_end(y, mo), f"tháng {mo}/{y}")
     if re.search(r"\b(nam ngoai|nam truoc|nam roi)\b", f):
         y = today.year - 1
         return out(date(y, 1, 1), date(y, 12, 31), f"năm {y}")
@@ -87,6 +91,15 @@ def parse_period(question: str, now) -> dict | None:
         s = today - timedelta(days=today.weekday())
         return out(s, today, "tuần này")
     return None
+
+
+def _day(iso: str) -> str:
+    return f"{iso[8:10]}/{iso[5:7]}/{iso[:4]}"
+
+
+def _debt(x: dict) -> str:
+    due = next((y["due_date"] for y in x["loans"] if y["due_date"]), None)
+    return f"{x['person']} {_vnd(x['amount'])} (từ {_day(x['since'])}" + (f", hạn {_day(due)})" if due else ")")
 
 
 def _vnd(x: float | None) -> str:
@@ -154,6 +167,11 @@ _MONEY_WORDS = re.compile(
 
 INTENTS: list[tuple[str, str]] = [
     (r"\b(lam duoc gi|giup duoc gi|ban la ai|huong dan|tinh nang|cach (them|tao|xoa|sua|dung|xuat|quet))\b", "help"),
+    (
+        r"\b(so voi|hon|bang) thang (truoc|roi)\b|\bthang (truoc|roi)\b.*\b(nhieu hon|it hon|tang|giam)\b|"
+        r"\b(tang hay giam|nhieu hon hay it hon)\b",
+        "compare",
+    ),
     (r"\b(xu huong|so sanh|bien dong|qua cac thang|cac thang|phan tich chi tieu|bao cao)\b", "trend"),
     (r"\b(so du|con bao nhieu tien|tong tai san)\b", "balance"),
     (
@@ -169,6 +187,7 @@ INTENTS: list[tuple[str, str]] = [
     ),
     (r"\b(bat thuong|dot bien|kha nghi)\b", "anomaly"),
     (r"\b(goi y|de xuat|nen dat|lap)\b.*\bngan sach\b|\bngan sach\b.*\b(goi y|nen)\b", "recommend"),
+    (r"\bvuot\b.*\b(ngan sach|han muc)\b|\b(ngan sach|han muc)\b.*\bvuot\b", "budget"),
     (r"\b(du bao|cuoi thang|se tieu|het thang|thang sau)\b", "forecast"),
     (r"\bngan sach\b|\bvuot\b|\bhan muc\b", "budget"),
     (r"\b(so no|du no|tra no|thu no|di vay|cho vay|khoan vay|tien vay|muon tien|con no|dang no)\b", "debts"),
@@ -184,6 +203,7 @@ INTENTS: list[tuple[str, str]] = [
 STRICT_INTENTS: list[tuple[str, str]] = [
     (r"\b(nếu|thử)\b.*\b(bớt|giảm|cắt|ít|hạn chế|bỏ)\b|tiết kiệm được bao nhiêu|mô phỏng", "simulate"),
     (r"(?<!thu )\b(ghi|thêm|nhập|lưu)\b.*\d", "record"),
+    (r"(để dành|tiết kiệm|dành dụm|để ra|tích lũy)\b.*\d.*\btháng\b|mục tiêu tiết kiệm", "goal"),
     (
         r"thói quen|hành vi|khung giờ|buổi nào|lúc nào|thứ mấy|ngày nào trong tuần"
         r"|cuối tuần.*(nhiều hơn|ít hơn|so với|hay)|(nhiều hơn|ít hơn).*cuối tuần",
@@ -199,11 +219,46 @@ STRICT_INTENTS: list[tuple[str, str]] = [
 ]
 
 
+def goal_amount(question: str) -> float | None:
+    a = find_amount(question)
+    return float(a.value) if a and a.value >= 10_000 else None
+
+
+_FOLLOW = re.compile(r"^(con|the con|vay con|con ve|con voi|the|vay)\b|\bthi sao\W*$|\bthi the nao\W*$")
+
+
+# cách gõ tắt hay gặp của tên danh mục
+_SHORT = {"cf": "ca phe", "cafe": "ca phe", "coffee": "ca phe"}
+
+
+def mentioned_category(question: str, names) -> str | None:
+    """Tên danh mục người dùng nhắc tới, ví dụ "cf tháng này hết bao nhiêu" là Cà phê."""
+    f = " " + " ".join(_SHORT.get(w, w) for w in re.findall(r"\w+", fold(question))) + " "
+    hits = [n for n in names if fold(n).strip() and f" {fold(n).strip()} " in f]
+    return max(hits, key=len) if hits else None
+
+
+def resolve(question: str, previous: str, now) -> tuple[str, dict | None]:
+    """Ý định và khoảng thời gian; câu nối tiếp ngắn như "còn tháng trước thì sao?" mượn chủ đề của câu trước."""
+    intent, period = detect_intent(question), parse_period(question, now)
+    f = fold(question).strip()
+    if previous and len(f.split()) <= 10 and _FOLLOW.search(f) and intent in ("general", "overview"):
+        before = detect_intent(previous)
+        if before not in ("general", "off_topic", "greet", "help"):
+            intent, period = before, period or parse_period(previous, now)
+    return intent, period
+
+
 def detect_intent(question: str) -> str:
     text = unicodedata.normalize("NFC", question).lower()
     for pattern, intent in STRICT_INTENTS:
         # "nếu ít tiền thì..." có chữ "ít" nhưng không nói bớt khoản nào, để luật thường xử lý
-        if re.search(pattern, text) and (intent != "simulate" or _has_target(simulate_args(question))):
+        if intent == "simulate" and not _has_target(simulate_args(question)):
+            continue
+        # "để dành 3 triệu mỗi tháng" phải có số tiền thật, "tiết kiệm 2 tháng nay" thì không
+        if intent == "goal" and not goal_amount(question):
+            continue
+        if re.search(pattern, text):
             return intent
     f = fold(question)
     if _OFF_TOPIC.search(f) and not _MONEY_WORDS.search(text):
@@ -239,6 +294,12 @@ def simulate_args(question: str) -> dict:
         args["reduce_percent"] = int(p.group(1))
     if t := re.search(r"(?:xuong|con|giu)\s*(\d{1,2})\s*lan", f):
         args["target_times"] = int(t.group(1))
+    if (
+        len(args) == 1
+        and re.search(r"\b(bỏ|cai|ngừng|dừng)\b|không \w+ nữa", text)
+        and not re.search(r"\b(bớt|giảm)\b", text)
+    ):
+        args["stop"] = True
     return args
 
 
@@ -275,8 +336,8 @@ def _answer_period(intent: str, question: str, period: dict, kit: FinanceToolkit
     return None
 
 
-def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
-    intent = detect_intent(question)
+def answer(question: str, kit: FinanceToolkit, previous: str = "") -> tuple[str, list[str]]:
+    intent, period = resolve(question, previous, kit.now)
     if intent == "greet":
         return (
             "Chào bạn! Mình có thể xem tình hình thu chi, dự báo cuối tháng, gợi ý ngân sách, "
@@ -286,7 +347,6 @@ def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
         return OFF_TOPIC, []
     if intent == "general":
         return GENERAL_OFFLINE, []
-    period = parse_period(question, kit.now)
     if period:
         r = _answer_period(intent, question, period, kit)
         if r:
@@ -299,6 +359,42 @@ def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
             return t["note"], ["spending_trend"]
         parts = [("So sánh", t["compare"]), ("Đánh giá", t["assess"]), ("Dự đoán", t["predict"])]
         return "\n".join(f"{h}:\n" + "\n".join(f"• {x}" for x in xs) for h, xs in parts if xs), ["spending_trend"]
+    if intent == "compare":
+        c = kit.compare_with_last_month()
+        if not c["last_month_same_days"]:
+            return f"Tháng trước chưa có khoản chi nào trong {c['days_compared']} ngày đầu để so.", [
+                "compare_with_last_month"
+            ]
+        more = c["difference"] >= 0
+        lines = [
+            f"{c['days_compared']} ngày đầu tháng này bạn chi {_vnd(c['this_month_so_far'])}, "
+            f"{'nhiều' if more else 'ít'} hơn cùng kỳ tháng trước ({_vnd(c['last_month_same_days'])}) "
+            f"{_vnd(abs(c['difference']))} ({abs(c['change_percent'])}%)."
+        ]
+        for key, word in (("increased", "Tăng"), ("decreased", "Giảm")):
+            if c[key]:
+                x = c[key][0]
+                lines.append(f"• {word} nhiều nhất: {x['category']} {_vnd(x['last_month'])} → {_vnd(x['this_month'])}")
+        return "\n".join(lines), ["compare_with_last_month"]
+    if intent == "goal":
+        g = kit.savings_goal(goal_amount(question))
+        if "note" in g:
+            return g["note"], ["savings_goal"]
+        head = (
+            f"{g['months_used']} tháng gần đây bạn thu trung bình {_vnd(g['average_income'])}, chi "
+            f"{_vnd(g['average_expense'])}, để dành được {_vnd(g['average_saving'])}/tháng."
+        )
+        if g["reached"]:
+            return head + f" Mục tiêu {_vnd(g['target'])}/tháng đã đạt, chỉ cần giữ mức chi như hiện tại.", [
+                "savings_goal"
+            ]
+        lines = [head, f"Để dành {_vnd(g['target'])}/tháng cần bớt thêm {_vnd(g['gap'])}:"]
+        lines += [
+            f"• {x['category']}: bớt {_vnd(x['cut'])}, còn {_vnd(x['new_limit'])}/tháng" for x in g["suggested_cuts"]
+        ]
+        if g["still_missing"]:
+            lines.append(f"Bớt như vậy vẫn thiếu {_vnd(g['still_missing'])}, cần tăng thu nhập hoặc hạ mục tiêu.")
+        return "\n".join(lines), ["savings_goal"]
     if intent == "alerts":
         r = kit.spending_alerts()
         if not r["alerts"]:
@@ -417,6 +513,8 @@ def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
         lines = []
         for x in b["budgets"]:
             tag = {"over": "đã vượt", "at_risk": "có nguy cơ vượt", "ok": "ổn"}[x["status"]]
+            if x["status"] != "over" and x["will_exceed"]:
+                tag = f"dự kiến cuối tháng {_vnd(x['projected_month_end'])}, sẽ vượt"
             lines.append(f"• {x['category']}: dùng {_vnd(x['used'])}/{_vnd(x['limit'])} ({tag})")
         return "Ngân sách tháng này:\n" + "\n".join(lines), ["get_budget_status"]
 
@@ -426,13 +524,21 @@ def answer(question: str, kit: FinanceToolkit) -> tuple[str, list[str]]:
             return "Hiện không có khoản vay hay cho vay nào còn dư nợ.", ["get_debts"]
         parts = []
         if d["others_owe_me"]:
-            parts.append(
-                "Người khác nợ bạn: " + ", ".join(f"{x['person']} {_vnd(x['amount'])}" for x in d["others_owe_me"])
-            )
+            parts.append("Người khác nợ bạn: " + ", ".join(_debt(x) for x in d["others_owe_me"]))
         if d["i_owe_others"]:
-            parts.append("Bạn đang nợ: " + ", ".join(f"{x['person']} {_vnd(x['amount'])}" for x in d["i_owe_others"]))
+            parts.append("Bạn đang nợ: " + ", ".join(_debt(x) for x in d["i_owe_others"]))
         return ". ".join(parts) + ".", ["get_debts"]
 
+    named = mentioned_category(question, kit.spend_names)
+    if intent in ("overview", "categories") and named and not period:
+        c = kit.get_category_spending("this_month", category=named)
+        top = next((x for x in c["categories"] if x["name"] == named), None)
+        if not top:
+            return f"Tháng này bạn chưa chi gì cho {named}.", ["get_category_spending"]
+        msg = f"Tháng này bạn chi {_vnd(top['amount'])} cho {named} ({round(top['share'] * 100)}% tổng chi)"
+        if top["top_items"]:
+            msg += ", gồm " + ", ".join(f"{x['note']} {_vnd(x['amount'])}" for x in top["top_items"])
+        return msg + ".", ["get_category_spending"]
     if intent == "categories":
         c = kit.get_category_spending("this_month")
         if not c["categories"]:

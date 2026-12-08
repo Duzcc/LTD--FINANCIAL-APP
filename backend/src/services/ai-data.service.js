@@ -136,6 +136,7 @@ async function transactions(user, body) {
       kind: e.kind,
       amount,
       date: new Date(e.date).toISOString(),
+      dueDate: e.dueDate ? new Date(e.dueDate).toISOString() : null,
       categoryId: e.categoryId || null,
       personId: e.personId || null,
       walletId: e.walletId,

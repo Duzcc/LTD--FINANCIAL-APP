@@ -1,6 +1,6 @@
 const { Transaction, Wallet, Category, Person, Budget } = require('../models');
 
-const FIELDS = 'clientId kind amount date categoryId personId walletId note excluded';
+const FIELDS = 'clientId kind amount date dueDate categoryId personId walletId note excluded';
 
 // ví, danh mục, đối tượng, ngân sách ít nên lấy hết; giao dịch thì để công cụ AI hỏi đúng phần cần
 async function smallLists(user) {

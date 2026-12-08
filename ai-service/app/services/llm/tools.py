@@ -4,7 +4,7 @@ import calendar
 import re
 import statistics
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -125,12 +125,13 @@ TOOL_SPECS: list[dict[str, Any]] = [
     },
     {
         "name": "get_budget_status",
-        "description": "Tình trạng các ngân sách tháng này: hạn mức, đã dùng, còn lại.",
+        "description": "Tình trạng các ngân sách tháng này: hạn mức, đã dùng, còn lại, dự kiến dùng đến cuối tháng "
+        "theo tốc độ chi hiện tại và có sẽ vượt không.",
         "input_schema": {"type": "object", "properties": {}},
     },
     {
         "name": "get_debts",
-        "description": "Các khoản cho vay / đi vay còn dư nợ theo từng người.",
+        "description": "Các khoản cho vay / đi vay còn dư nợ theo từng người, kèm ngày vay và hạn trả.",
         "input_schema": {"type": "object", "properties": {}},
     },
     {
@@ -171,8 +172,25 @@ TOOL_SPECS: list[dict[str, Any]] = [
                 "query": {"type": "string", "description": "Từ khóa khoản chi, ví dụ 'trà sữa', 'cà phê', 'Ăn uống'"},
                 "reduce_percent": {"type": "number", "description": "Mức giảm muốn thử, 1..90 (tùy chọn)"},
                 "target_times": {"type": "integer", "description": "Số lần mua mỗi tháng muốn giữ lại (tùy chọn)"},
+                "stop": {"type": "boolean", "description": "true khi người dùng muốn bỏ hẳn khoản này"},
             },
             "required": ["query"],
+        },
+    },
+    {
+        "name": "compare_with_last_month",
+        "description": "So chi tiêu từ đầu tháng đến nay với cùng số ngày của tháng trước, kèm các danh mục tăng / "
+        "giảm nhiều nhất (lý do chênh lệch).",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "savings_goal",
+        "description": "Lập kế hoạch để dành một số tiền mỗi tháng: mức đang để dành trung bình 3 tháng gần đây, "
+        "còn thiếu bao nhiêu và nên bớt danh mục nào, bao nhiêu.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"monthly_target": {"type": "number", "description": "Số tiền muốn để dành mỗi tháng"}},
+            "required": ["monthly_target"],
         },
     },
     {
@@ -198,6 +216,7 @@ class FinanceToolkit:
         self.src = source or MemorySource(snapshot)
         self.now = snapshot.resolved_now()
         self.names = snapshot.category_names()
+        self.spend_names = [c.name for c in snapshot.categories if not c.income]
         self.actions: list[dict[str, Any]] = []
         self.handlers: dict[str, Callable[..., Any]] = {
             spec["name"]: getattr(self, spec["name"]) for spec in TOOL_SPECS
@@ -546,7 +565,7 @@ class FinanceToolkit:
                 alerts.append(
                     {"level": "danger", "text": f"{x['category']} đã vượt ngân sách {_vnd_text(-x['remaining'])}."}
                 )
-            elif x["status"] == "at_risk":
+            elif x["status"] == "at_risk" or x["will_exceed"]:
                 alerts.append(
                     {
                         "level": "warning",
@@ -598,6 +617,24 @@ class FinanceToolkit:
             if x["days_until"] <= 3:
                 when = "hôm nay" if x["days_until"] == 0 else f"còn {x['days_until']} ngày"
                 alerts.append({"level": "info", "text": f"Sắp đến hạn {x['name']} {_vnd_text(x['amount'])} ({when})."})
+        today = self.now.date()
+        d = self.get_debts()
+        for mine, rows in ((True, d["others_owe_me"]), (False, d["i_owe_others"])):
+            for p in rows:
+                for x in p["loans"]:
+                    if not x["due_date"]:
+                        continue
+                    days = (date.fromisoformat(x["due_date"]) - today).days
+                    if days > 3:
+                        continue
+                    when = f"quá hạn {-days} ngày" if days < 0 else "hôm nay" if days == 0 else f"còn {days} ngày"
+                    what = f"thu nợ {p['person']}" if mine else f"trả nợ {p['person']}"
+                    alerts.append(
+                        {
+                            "level": "warning" if days < 0 else "info",
+                            "text": f"Đến hạn {what} {_vnd_text(x['remaining'])} ({when}).",
+                        }
+                    )
         order = {"danger": 0, "warning": 1, "info": 2}
         alerts.sort(key=lambda x: order[x["level"]])
         return {"count": len(alerts), "alerts": alerts}
@@ -822,6 +859,8 @@ class FinanceToolkit:
         for b in self.s.budgets:
             spent = by_cat[b.income]
             used = sum(spent.values()) if b.categoryId is None else spent.get(b.categoryId, 0.0)
+            # giữ tốc độ chi như hiện tại thì cuối tháng dùng bao nhiêu; mới vài ngày đầu thì chưa đủ để đoán
+            projected = _thousand(used / progress) if not b.income and self.now.day >= 5 else None
             out.append(
                 {
                     "category": self.names.get(b.categoryId or "", "Tổng"),
@@ -831,6 +870,8 @@ class FinanceToolkit:
                     "status": "over"
                     if used > b.amount
                     else ("at_risk" if b.amount and used / b.amount > progress + 0.1 else "ok"),
+                    "projected_month_end": projected,
+                    "will_exceed": bool(projected and used <= b.amount < projected),
                 }
             )
         spend = [x for x, b in zip(out, self.s.budgets, strict=True) if not b.income]
@@ -847,16 +888,123 @@ class FinanceToolkit:
 
     def get_debts(self) -> dict:
         people = {p.id: p.name for p in self.s.people}
-        lent: dict[str, float] = {}
-        owed: dict[str, float] = {}
-        for r in self.src.totals(kinds=set(DEBT_OUT) | set(DEBT_IN), by=("personId", "kind"), include_excluded=True):
-            pid = r["personId"] or "_"
-            if r["kind"] in DEBT_OUT:
-                lent[pid] = lent.get(pid, 0.0) + DEBT_OUT[r["kind"]] * r["amount"]
-            else:
-                owed[pid] = owed.get(pid, 0.0) + DEBT_IN[r["kind"]] * r["amount"]
-        fmt = lambda d: [{"person": people.get(k, "Không rõ"), "amount": round(v)} for k, v in d.items() if v > 0.5]
-        return {"others_owe_me": fmt(lent), "i_owe_others": fmt(owed)}
+        signs = DEBT_OUT | DEBT_IN
+        loans: dict[tuple[bool, str], list[dict]] = {}
+        for t in self.src.fetch(None, None, set(signs), include_excluded=True):
+            book = loans.setdefault((t.kind in DEBT_OUT, t.personId or "_"), [])
+            if signs[t.kind] > 0:
+                due = self._local(t.dueDate).date().isoformat() if t.dueDate else None
+                book.append({"date": self._local(t.date).date().isoformat(), "remaining": t.amount, "due_date": due})
+                continue
+            # trả dần thì trừ vào khoản vay cũ nhất, khoản còn lại cho biết nợ từ ngày nào
+            pay = t.amount
+            for x in book:
+                take = min(pay, x["remaining"])
+                x["remaining"] -= take
+                pay -= take
+
+        def fmt(out_side: bool) -> list[dict]:
+            rows = []
+            for (side, pid), book in loans.items():
+                left = [x for x in book if x["remaining"] > 0.5]
+                if side != out_side or not left:
+                    continue
+                rows.append(
+                    {
+                        "person": people.get(pid, "Không rõ"),
+                        "amount": round(sum(x["remaining"] for x in left)),
+                        "since": left[0]["date"],
+                        "loans": [{**x, "remaining": round(x["remaining"])} for x in left[:5]],
+                    }
+                )
+            return sorted(rows, key=lambda x: -x["amount"])
+
+        return {"others_owe_me": fmt(True), "i_owe_others": fmt(False)}
+
+    def compare_with_last_month(self) -> dict:
+        ms, me = self._range("this_month")
+        ls, _ = self._range("last_month")
+        # so cùng số ngày, so cả tháng trước với nửa tháng này thì lúc nào cũng thấy "ít hơn"
+        le = min(ls + timedelta(days=self.now.day), ms)
+        cur, prev = self._categories(ms, me), self._categories(ls, le)
+        a = {c["name"]: c["amount"] for c in cur["categories"]}
+        b = {c["name"]: c["amount"] for c in prev["categories"]}
+        rows = sorted(
+            (
+                {
+                    "category": k,
+                    "this_month": a.get(k, 0),
+                    "last_month": b.get(k, 0),
+                    "change": a.get(k, 0) - b.get(k, 0),
+                }
+                for k in a | b
+            ),
+            key=lambda x: -abs(x["change"]),
+        )
+        diff = cur["total"] - prev["total"]
+        return {
+            "days_compared": self.now.day,
+            "this_month_so_far": cur["total"],
+            "last_month_same_days": prev["total"],
+            "difference": diff,
+            "change_percent": round(diff / prev["total"] * 100) if prev["total"] else None,
+            "increased": [x for x in rows if x["change"] > 0][:3],
+            "decreased": [x for x in rows if x["change"] < 0][:3],
+            "last_month_full": round(self._sum(ls, ms, EXPENSE_KINDS)),
+        }
+
+    def savings_goal(self, monthly_target: float) -> dict:
+        target = float(monthly_target)
+        if target <= 0:
+            raise ValueError("monthly_target phải lớn hơn 0")
+        end, _ = self._range("this_month")
+        start = end
+        for _ in range(3):
+            start = (start - timedelta(days=1)).replace(day=1)
+        # 3 tháng trọn gần nhất, tháng này chưa hết nên không tính
+        agg = self.src.totals(start, end, EXPENSE_KINDS | INCOME_KINDS, by=("month", "kind", "categoryId"))
+        months = len({r["month"] for r in agg})
+        if not months:
+            return {"note": "Chưa đủ một tháng trọn dữ liệu để lập kế hoạch để dành."}
+        income = sum(r["amount"] for r in agg if r["kind"] in INCOME_KINDS) / months
+        cats: dict[str, float] = {}
+        for r in agg:
+            if r["kind"] not in INCOME_KINDS:
+                name = self.names.get(r["categoryId"] or "", "Khác")
+                cats[name] = cats.get(name, 0.0) + r["amount"] / months
+        expense = sum(cats.values())
+        saving = income - expense
+        gap = target - saving
+        out = {
+            "months_used": months,
+            "average_income": _thousand(income),
+            "average_expense": _thousand(expense),
+            "average_saving": _thousand(saving),
+            "target": round(target),
+            "reached": gap <= 0,
+            "gap": _thousand(max(gap, 0)),
+            "suggested_cuts": [],
+        }
+        if gap <= 0:
+            return out
+        # khoản cố định như tiền nhà khó bớt, chỉ gợi ý bớt các danh mục chi linh hoạt, mỗi mục tối đa 30%
+        fixed: dict[str, float] = {}
+        for x in self._recurring():
+            fixed[x["category"]] = fixed.get(x["category"], 0.0) + x["per_month"]
+        left = gap
+        for name, avg in sorted(cats.items(), key=lambda x: -x[1]):
+            flexible = avg - fixed.get(name, 0.0)
+            if left <= 0 or flexible < 50_000:
+                continue
+            cut = _thousand(min(flexible * 0.3, left))
+            if cut <= 0:
+                continue
+            left -= cut
+            out["suggested_cuts"].append(
+                {"category": name, "monthly_spending": _thousand(avg), "cut": cut, "new_limit": _thousand(avg - cut)}
+            )
+        out["still_missing"] = _thousand(max(left, 0))
+        return out
 
     def get_anomalies(self) -> dict:
         # 30 ngày xét và 120 ngày làm mốc so sánh
@@ -1013,7 +1161,12 @@ class FinanceToolkit:
         }
 
     def simulate_saving(
-        self, query: str = "", reduce_percent: float | None = None, target_times: int | None = None, days: int = 30
+        self,
+        query: str = "",
+        reduce_percent: float | None = None,
+        target_times: int | None = None,
+        days: int = 30,
+        stop: bool = False,
     ) -> dict:
         # mô hình nhỏ đôi khi gửi số dạng chuỗi như "20"
         reduce_percent = float(reduce_percent) if reduce_percent not in (None, "") else None
@@ -1039,7 +1192,10 @@ class FinanceToolkit:
         scale = 30 / days
         monthly, monthly_times = total * scale, times * scale
         # chỉ đưa phương án người dùng hỏi, mô hình nhỏ dễ lấy nhầm số khi có nhiều phương án
-        if reduce_percent:
+        stop = bool(stop) and not general
+        if stop:
+            percents = []
+        elif reduce_percent:
             percents = [round(reduce_percent)]
         elif target_times is None:
             percents = [10, 20, 30]
@@ -1049,6 +1205,7 @@ class FinanceToolkit:
             {
                 "reduce_percent": p,
                 "monthly_saving": _thousand(monthly * p / 100),
+                "yearly_saving": _thousand(monthly * p / 100 * 12),
                 "new_monthly_spending": _thousand(monthly * (100 - p) / 100),
             }
             for p in percents
@@ -1057,7 +1214,7 @@ class FinanceToolkit:
         by_frequency = None
         only_percent = bool(reduce_percent and by_percent and target_times is None)
         # bớt số lần chỉ có nghĩa với một khoản cụ thể; người dùng hỏi theo % thì không đưa thêm để khỏi lẫn
-        if not general and not only_percent:
+        if not general and not only_percent and not stop:
             keep = target_times if target_times is not None else int(monthly_times * 0.7)
             keep = max(0, min(keep, round(monthly_times)))
             by_frequency = {
@@ -1065,17 +1222,28 @@ class FinanceToolkit:
                 "suggested_times_per_month": keep,
                 "average_price": round(avg),
                 "monthly_saving": _thousand(max(0.0, monthly_times - keep) * avg),
+                "yearly_saving": _thousand(max(0.0, monthly_times - keep) * avg * 12),
             }
+        stop_entirely = (
+            {"monthly_saving": _thousand(monthly), "yearly_saving": _thousand(monthly * 12)} if stop else None
+        )
         summary = (
             [
-                f"Giảm còn {by_frequency['suggested_times_per_month']} lần/tháng: tiết kiệm khoảng "
-                f"{_vnd_text(by_frequency['monthly_saving'])}/tháng"
+                f"Bỏ hẳn: tiết kiệm khoảng {_vnd_text(stop_entirely['monthly_saving'])}/tháng, "
+                f"{_vnd_text(stop_entirely['yearly_saving'])}/năm"
             ]
-            if by_frequency
+            if stop_entirely
             else []
         )
+        if by_frequency:
+            summary.append(
+                f"Giảm còn {by_frequency['suggested_times_per_month']} lần/tháng: tiết kiệm khoảng "
+                f"{_vnd_text(by_frequency['monthly_saving'])}/tháng ({_vnd_text(by_frequency['yearly_saving'])}/năm)"
+            )
         summary += [
-            f"Giảm {x['reduce_percent']}%: tiết kiệm khoảng {_vnd_text(x['monthly_saving'])}/tháng" for x in by_percent
+            f"Giảm {x['reduce_percent']}%: tiết kiệm khoảng {_vnd_text(x['monthly_saving'])}/tháng "
+            f"({_vnd_text(x['yearly_saving'])}/năm)"
+            for x in by_percent
         ]
         return {
             "summary": summary,
@@ -1085,6 +1253,7 @@ class FinanceToolkit:
             "total_spent": round(total),
             "average_price": round(avg),
             "monthly_spending": round(monthly),
+            "stop_entirely": stop_entirely,
             "by_frequency": by_frequency,
             "by_percent": by_percent,
             "note": "Đây là tiền tiết kiệm tiềm năng nếu thay đổi thói quen, chưa phải tiền đã tiết kiệm.",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -36,6 +37,12 @@ khoản chính trong mục đó (top_items) nếu có.
 - Hỏi xu hướng, so sánh các tháng, biến động, phân tích hay báo cáo chi tiêu: gọi spending_trend. Bảng và biểu đồ \
 đã hiện dưới câu trả lời nên không chép lại bảng. Viết đúng 3 phần, mỗi phần 1-3 gạch đầu dòng lấy từ compare, \
 assess, predict: "So sánh:", "Đánh giá:", "Dự đoán:".
+- So với tháng trước nhiều hơn hay ít hơn, vì sao: gọi compare_with_last_month (so cùng số ngày), nêu chênh lệch \
+và 1-2 danh mục tăng hoặc giảm nhiều nhất làm lý do.
+- Muốn để dành một số tiền mỗi tháng: gọi savings_goal. Đã đạt (reached) thì nói rõ không cần cắt gì; chưa đạt \
+thì nêu số còn thiếu và các mục nên bớt trong suggested_cuts.
+- Hỏi có vượt ngân sách không: gọi get_budget_status, nêu mục đã vượt và mục will_exceed kèm projected_month_end.
+- Hỏi nợ từ khi nào, hạn trả: lấy since, loans của get_debts, không tự đoán ngày.
 - Hỏi cảnh báo, rủi ro, có gì cần chú ý: gọi spending_alerts, nêu từ nặng đến nhẹ, tối đa 4 ý, mỗi ý kèm \
 một việc nên làm ngắn.
 - Xin đề xuất chi tiêu hay kế hoạch chi: gọi get_spending_allowance và recommend_budgets, nêu mức nên chi mỗi \
@@ -46,7 +53,8 @@ ngày và 2-3 danh mục nên đặt hạn mức.
 - Hỏi thói quen, buổi nào hay thứ nào chi nhiều: gọi spending_habits.
 - Hỏi khoản chi định kỳ, cố định, thuê bao hằng tháng: gọi recurring_expenses, nêu tổng mỗi tháng và khoản sắp \
 đến hạn; nút nhắc trước đã hiện dưới câu trả lời.
-- Hỏi nếu bớt một khoản thì tiết kiệm được bao nhiêu: gọi simulate_saving, nói rõ đó là khoản tiết kiệm tiềm năng.
+- Hỏi nếu bớt một khoản thì tiết kiệm được bao nhiêu: gọi simulate_saving (bỏ hẳn thì stop=true), hỏi theo năm \
+thì dùng yearly_saving, nói rõ đó là khoản tiết kiệm tiềm năng.
 - Hỏi nên chi bao nhiêu: gọi get_spending_allowance (mức nên chi; số đã chi nằm ở get_overview).
 - Tìm giao dịch: danh sách đã hiện dưới câu trả lời nên chỉ tóm tắt một câu.
 - Muốn ghi giao dịch hoặc đặt ngân sách: gọi propose_transaction / propose_budget, nói rõ đây là đề xuất và cần \
@@ -80,6 +88,22 @@ LIVE_NONE = (
 PERIOD_TOOLS = {"get_period_summary", "get_category_spending", "find_transactions", "spending_trend"}
 PERIOD_INTENTS = {"overview", "categories", "trend", "find", "balance", "advice"}
 
+FIXED_ANSWER = {
+    "compare",
+    "goal",
+    "budget",
+    "debts",
+    "simulate",
+    "forecast",
+    "trend",
+    "alerts",
+    "recurring",
+    "habits",
+    "anomaly",
+    "recommend",
+    "allowance",
+}
+
 # những câu có dấu hiệu rất rõ thì phải gọi đúng công cụ này, gọi công cụ khác coi như hiểu sai câu hỏi
 MUST_CALL = {
     "simulate": "simulate_saving",
@@ -94,6 +118,8 @@ MUST_CALL = {
     "trend": "spending_trend",
     "alerts": "spending_alerts",
     "recurring": "recurring_expenses",
+    "compare": "compare_with_last_month",
+    "goal": "savings_goal",
 }
 
 _MONEY = re.compile(
@@ -157,6 +183,25 @@ def unverified_money(text: str, results: list[Any], question: str = "") -> list[
     return [v for v in money_in(text) if not ok(v)]
 
 
+_DATE = re.compile(r"(?<![\d/.])(\d{1,2})/(\d{1,2})(?:/(\d{4}))?(?![\d/])")
+_ISO = re.compile(r"(\d{4})-(\d{2})-(\d{2})")
+
+
+def unverified_dates(text: str, results: list[Any], context: str = "") -> list[str]:
+    """Ngày LLM nêu (dd/mm hoặc dd/mm/yyyy) mà không có trong kết quả công cụ hay câu hỏi, ví dụ tự bịa ngày vay."""
+    pool = json.dumps(results, ensure_ascii=False, default=str) + " " + context
+    known = {(int(d), int(m), int(y)) for y, m, d in _ISO.findall(pool)}
+    known |= {(int(d), int(m), int(y or 0)) for d, m, y in _DATE.findall(pool)}
+    bad = []
+    for m in _DATE.finditer(text):
+        d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+        if not (1 <= d <= 31 and 1 <= mo <= 12):
+            continue
+        if not any(d == a and mo == b and (not y or not c or y == c) for a, b, c in known):
+            bad.append(m.group(0))
+    return bad
+
+
 def as_money_text(obj: Any) -> Any:
     """Đổi số tiền sang chuỗi "18.000.000đ" trước khi đưa cho LLM: mô hình nhỏ hay đọc sai số nguyên dài."""
     if isinstance(obj, bool):
@@ -181,6 +226,10 @@ def pin_simulate_args(question: str, args: dict[str, Any] | None) -> dict[str, A
         args["reduce_percent"] = asked["reduce_percent"]
         if "target_times" not in asked:
             args.pop("target_times", None)
+    if asked.get("stop"):
+        args["stop"] = True
+        args.pop("reduce_percent", None)
+        args.pop("target_times", None)
     if not args.get("query") and asked["query"]:
         args["query"] = asked["query"]
     return args
@@ -253,9 +302,11 @@ class Assistant:
         share_data: bool,
     ) -> AssistantReply:
         alias = Aliases(snapshot.people)
-        question = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+        asked = [m["content"] for m in messages if m["role"] == "user"]
+        question = asked[-1] if asked else ""
+        previous = asked[-2] if len(asked) > 1 else ""
         reason = None
-        intent = rules.detect_intent(question)
+        intent, period = rules.resolve(question, previous, kit.now)
         # câu đầu tiên rõ ràng ngoài phạm vi thì trả lời luôn, khỏi tốn lượt gọi LLM
         if len(messages) == 1 and intent == "off_topic":
             return AssistantReply(rules.OFF_TOPIC, "rules", [], [], "off_topic")
@@ -276,9 +327,11 @@ class Assistant:
                 log.warning("LLM lỗi khi trả lời câu chung: %s", exc)
                 reason = "llm_error"
             return AssistantReply(rules.GENERAL_OFFLINE, "rules", [], [], reason)
-        period = rules.parse_period(question, kit.now)
         # người dùng tắt chia sẻ thì câu về dữ liệu do trợ lý luật trả lời, dữ liệu không ra khỏi máy chủ
-        if self.provider is not None and share_data:
+        # mô hình nhỏ chạy trên máy hay đọc nhầm số liệu ở câu có đáp án cố định, câu đó trả lời bằng mẫu từ
+        # kết quả công cụ; mô hình chỉ dùng cho câu mở như xin lời khuyên
+        small = self.provider is not None and self.provider.name == "ollama" and intent in FIXED_ANSWER
+        if self.provider is not None and share_data and not small:
             system = SYSTEM_PROMPT.format(
                 today=kit.now.date().isoformat(), currency=snapshot.currency, off_topic=rules.OFF_TOPIC
             )
@@ -308,6 +361,8 @@ class Assistant:
                     args = pin_period_args(name, args, period)
                 if name == "simulate_saving":
                     args = pin_simulate_args(question, args)
+                if name == "savings_goal" and (goal := rules.goal_amount(question)):
+                    args = {**(args or {}), "monthly_target": goal}
                 out = await asyncio.to_thread(kit.call, name, args)
                 results.append(out)
                 return alias.mask(as_money_text(out))
@@ -319,27 +374,38 @@ class Assistant:
                 )
                 text = alias.unmask(text)
                 prior_context = "\n".join(m.get("content", "") for m in messages)
-                bad = unverified_money(text, results, prior_context if len(messages) > 1 else question) if text else []
+                context = prior_context if len(messages) > 1 else question
+                bad = unverified_money(text, results, context) if text else []
+                bad_dates = unverified_dates(text, results, f"{context} {kit.now.date().isoformat()}") if text else []
                 # "ghi" mà không có số tiền thì chưa chắc là muốn ghi giao dịch
                 need = MUST_CALL.get(intent) if intent != "record" or find_amount(question) else None
                 by_period = bool(period) and bool(PERIOD_TOOLS & set(used))
                 wrong = bool(used) and need is not None and need not in used and not by_period
                 # hỏi một khoảng thời gian cụ thể mà chỉ xem số tháng này là trả lời sai thời điểm
                 wrong = wrong or (bool(period) and intent in PERIOD_INTENTS and bool(used) and not by_period)
+                # hỏi riêng một danh mục ("cf tháng này hết bao nhiêu") mà chỉ xem tổng chi là trả lời lệch ý
+                named = (
+                    rules.mentioned_category(question, kit.spend_names)
+                    if intent in ("overview", "categories")
+                    else None
+                )
+                wrong = wrong or (bool(named) and bool(used) and not period and "get_category_spending" not in used)
                 leaked = bool(text and _INTERNALS.search(text))
                 # câu chào hoặc câu hỏi tiếp nối giải thích (không bắt buộc gọi thêm công cụ)
-                follow_up = len(messages) > 1 and need is None and not used
+                follow_up = len(messages) > 1 and need is None and not used and not period
                 # không nêu số tiền nào thì không sợ bịa số, ví dụ câu giải thích khái niệm
                 chat_only = (not used and need is None and not money_in(text or "")) or follow_up
                 # LLM tự từ chối câu ngoài phạm vi thì dùng đúng câu từ chối chuẩn
                 if text and not used and rules.OFF_TOPIC[:30] in text:
                     return AssistantReply(rules.OFF_TOPIC, self.provider.name, [], [], "off_topic")
-                if text and (used or chat_only) and not bad and not wrong and not leaked:
+                if text and (used or chat_only) and not bad and not bad_dates and not wrong and not leaked:
                     return AssistantReply(text.replace("**", ""), self.provider.name, used, kit.actions)
                 # không tra dữ liệu, gọi nhầm công cụ hoặc nói ra số không có trong dữ liệu thì không dùng câu trả lời đó
                 reason = (
                     "unverified_numbers"
                     if bad
+                    else "unverified_dates"
+                    if bad_dates
                     else "leaked_internals"
                     if leaked
                     else "wrong_tool"
@@ -351,6 +417,8 @@ class Assistant:
                 if bad:
                     # không ghi số tiền hay câu trả lời vào nhật ký vì đó là dữ liệu của người dùng
                     log.warning("LLM đưa ra %d số không có trong dữ liệu", len(bad))
+                if bad_dates:
+                    log.warning("LLM đưa ra %d ngày không có trong dữ liệu", len(bad_dates))
                 if leaked:
                     log.warning("LLM nhắc chi tiết kỹ thuật trong câu trả lời")
             except TimeoutError:
@@ -360,7 +428,7 @@ class Assistant:
                 log.warning("LLM lỗi, dùng trợ lý luật: %s", exc)
                 reason = "llm_error"
             kit.actions.clear()
-        text, used = await asyncio.to_thread(rules.answer, question, kit)
+        text, used = await asyncio.to_thread(rules.answer, question, kit, previous)
         for name in used if on_step else []:
             on_step(name)
         return AssistantReply(text, "rules", used, kit.actions, reason)

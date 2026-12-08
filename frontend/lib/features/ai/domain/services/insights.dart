@@ -198,4 +198,26 @@ class FinanceInsights {
       'monthStart': _monthStart.toIso8601String(),
     };
   }
+
+  /// Bản tin tuần: chi từ thứ Hai đến [now], mục chi nhiều nhất và so với cùng kỳ tuần trước.
+  ({String title, String body})? weeklyDigest() {
+    final start = DateTime(now.year, now.month, now.day - now.weekday + 1);
+    final lastStart = start.subtract(const Duration(days: 7)), lastEnd = now.subtract(const Duration(days: 7));
+    final byCategory = <String?, double>{};
+    for (final e in p.between(start, now, unit: p.currency).where((e) => !e.excluded && e.kind.isExpense)) {
+      byCategory[e.categoryId] = (byCategory[e.categoryId] ?? 0) + e.amount;
+    }
+    if (byCategory.isEmpty) return null;
+    final spent = byCategory.values.fold(0.0, (a, b) => a + b);
+    final top = byCategory.entries.reduce((a, b) => a.value >= b.value ? a : b);
+    final last = p.sumBetween(lastStart, lastEnd, income: false);
+    final change = last > 0 ? ((spent - last) / last * 100).round() : null;
+    return (
+      title: 'Tuần này bạn chi ${_m(spent)}',
+      body: '${[
+        'Nhiều nhất: ${p.category(top.key)?.name ?? 'Khác'} ${_m(top.value)}',
+        if (change != null) change >= 0 ? 'tăng $change% so với tuần trước' : 'giảm ${-change}% so với tuần trước',
+      ].join(', ')}. Chạm để trợ lý phân tích.',
+    );
+  }
 }

@@ -14,6 +14,7 @@ import 'package:finance_app/features/transactions/presentation/widgets/entry_til
 import 'package:finance_app/features/ai/domain/entities/ai_models.dart';
 import 'package:finance_app/features/ai/data/repositories/ai_repository.dart';
 import 'package:finance_app/features/ai/domain/services/parsed_entry.dart';
+import 'package:finance_app/features/ai/domain/services/insights.dart';
 import 'package:finance_app/features/ai/domain/services/spending_coach.dart';
 import 'package:finance_app/features/ai/presentation/widgets/open_parsed_entry.dart';
 import 'package:finance_app/features/ai/presentation/screens/insights_screen.dart';
@@ -34,8 +35,10 @@ class ChatMessage {
 }
 
 class AssistantScreen extends StatefulWidget {
-  const AssistantScreen({super.key, this.repository});
+  const AssistantScreen({super.key, this.repository, this.ask});
   final AiRepository? repository;
+  // câu hỏi gửi ngay khi mở, ví dụ chạm vào bản tin tuần
+  final String? ask;
   @override
   State<AssistantScreen> createState() => _AssistantScreenState();
 }
@@ -70,14 +73,38 @@ class _AssistantScreenState extends State<AssistantScreen> {
     'get_overview': ['Mục nào tốn nhiều tiền nhất?', 'Phân tích xu hướng chi tiêu'],
     'spending_habits': ['Mục nào tốn nhiều tiền nhất?', 'Có cảnh báo chi tiêu nào không?'],
     'recurring_expenses': ['Hôm nay tôi được chi bao nhiêu?', 'Gợi ý ngân sách cho mình'],
+    'compare_with_last_month': ['Cuối tháng tôi có vượt ngân sách không?', 'Tôi muốn để dành 3 triệu mỗi tháng'],
+    'savings_goal': ['Nếu bớt ăn ngoài 20% thì sao?', 'Gợi ý ngân sách cho mình'],
+    'simulate_saving': ['Tôi muốn để dành 3 triệu mỗi tháng', 'Mục nào tốn nhiều tiền nhất?'],
+    'get_debts': ['Có khoản nợ nào sắp đến hạn không?', 'Tháng này tôi đã chi bao nhiêu?'],
+    'get_period_summary': ['So với tháng trước tôi chi nhiều hơn hay ít hơn?', 'Có cảnh báo chi tiêu nào không?'],
   };
+
+  // gợi ý theo tình hình của người dùng: có ngân sách, có người nợ, có khoản đáng lo thì hỏi đúng chuyện đó
+  List<String> _forYou(FinanceProvider p) {
+    final now = DateTime.now();
+    final warned = FinanceInsights(p, now: now)
+        .all()
+        .any((i) => i.level == InsightLevel.danger || i.level == InsightLevel.warning);
+    return [
+      if (warned) 'Có cảnh báo chi tiêu nào không?',
+      if (p.budgets.isNotEmpty) 'Cuối tháng tôi có vượt ngân sách không?',
+      if (p.remainingByLoan().isNotEmpty) 'Ai đang nợ tôi, từ khi nào?',
+      if (p.total(DateTime(now.year, now.month - 1), income: false) > 0)
+        'So với tháng trước tôi chi nhiều hơn hay ít hơn?',
+      'Tôi muốn để dành 3 triệu mỗi tháng',
+    ];
+  }
 
   AiRepository get repo => widget.repository ?? AiRepository(context.read<FinanceProvider>());
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadHistory());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ask = widget.ask;
+      ask == null ? _loadHistory() : send(ask);
+    });
   }
 
   Future<void> _loadHistory() async {
@@ -453,7 +480,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   avatar: const Icon(Icons.document_scanner_outlined, size: 16),
                   label: const Text('Quét hóa đơn', style: TextStyle(fontSize: 12)),
                   onPressed: attachReceipt),
-              for (final s in _starters)
+              for (final s in _forYou(p))
+                ActionChip(
+                    avatar: const Icon(Icons.auto_awesome, size: 14, color: AppColors.primaryGreen),
+                    label: Text(s, style: const TextStyle(fontSize: 12)),
+                    onPressed: () => send(s)),
+              for (final s in _starters.where((s) => !_forYou(p).contains(s)))
                 ActionChip(label: Text(s, style: const TextStyle(fontSize: 12)), onPressed: () => send(s)),
             ]),
             const SizedBox(height: 12),

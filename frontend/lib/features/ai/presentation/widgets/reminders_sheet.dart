@@ -25,6 +25,12 @@ class RemindersSheet extends StatelessWidget {
           const Padding(
               padding: EdgeInsets.fromLTRB(20, 8, 20, 4),
               child: Text('Nhắc nhở chi tiêu', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+          SwitchListTile(
+              secondary: const RoundIcon(Icons.auto_awesome_outlined),
+              title: const Text('Cảnh báo và bản tin tuần'),
+              subtitle: const Text('Báo khi chi tiêu đáng lo lúc 20h, tóm tắt cả tuần vào tối Chủ nhật'),
+              value: p.budgetAlertsEnabled,
+              onChanged: (v) => p.setReminders(budgetAlerts: v)),
           if (list.isEmpty)
             const Padding(
                 padding: EdgeInsets.fromLTRB(20, 8, 20, 8),
