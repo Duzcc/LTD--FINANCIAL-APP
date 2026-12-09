@@ -46,11 +46,7 @@ def _sse(data: dict) -> str:
 
 @router.post("/chat", response_model=ChatResponse, summary="Hỏi đáp tài chính")
 async def chat(body: ChatRequest, assistant: Assistant = Depends(get_assistant)) -> ChatResponse:
-    return _response(
-        await assistant.chat(
-            body.snapshot, [m.model_dump() for m in body.messages], data=body.data, share_data=body.share_data
-        )
-    )
+    return _response(await assistant.chat(body.snapshot, [m.model_dump() for m in body.messages], data=body.data))
 
 
 @router.post("/chat/stream", summary="Hỏi đáp tài chính, trả lời hiện dần (SSE)")
@@ -62,7 +58,6 @@ async def chat_stream(body: ChatRequest, assistant: Assistant = Depends(get_assi
             [m.model_dump() for m in body.messages],
             on_step=steps.put_nowait,
             data=body.data,
-            share_data=body.share_data,
         )
     )
 

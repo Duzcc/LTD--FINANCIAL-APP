@@ -15,6 +15,11 @@ class Aliases:
         self._hide = [(re.compile(rf"(?<!\w){re.escape(n)}(?!\w)", re.I), a) for n, a in self.pairs]
         # "Người 12" phải thay trước "Người 1"
         self._show = [(re.compile(rf"(?<!\w){a}(?!\d)"), n) for n, a in sorted(self.pairs, key=lambda x: -len(x[1]))]
+        # ghi chú hay có số điện thoại, số tài khoản, email: mô hình không cần nên giấu luôn, không trả lại
+        self._hide += [
+            (re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+"), "[email]"),
+            (re.compile(r"(?<!\d)(?<!\d[.,])\+?\d(?:[ -]?\d){8,}(?!\d|[.,]\d)"), "[số đã ẩn]"),
+        ]
 
     def mask(self, value: Any) -> Any:
         return self._walk(value, self._hide)

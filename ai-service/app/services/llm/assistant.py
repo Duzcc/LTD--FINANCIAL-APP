@@ -288,11 +288,10 @@ class Assistant:
         messages: list[dict[str, str]],
         on_step: Callable[[str], Any] | None = None,
         data: DataAccess | None = None,
-        share_data: bool = True,
     ) -> AssistantReply:
         source = RemoteSource(data, snapshot.resolved_now().tzinfo, self.settings.service_api_key) if data else None
         try:
-            return await self._chat(FinanceToolkit(snapshot, source), snapshot, messages, on_step, share_data)
+            return await self._chat(FinanceToolkit(snapshot, source), snapshot, messages, on_step)
         finally:
             if source:
                 source.close()
@@ -303,7 +302,6 @@ class Assistant:
         snapshot: FinanceSnapshot,
         messages: list[dict[str, str]],
         on_step: Callable[[str], Any] | None,
-        share_data: bool,
     ) -> AssistantReply:
         alias = Aliases(snapshot.people)
         asked = [m["content"] for m in messages if m["role"] == "user"]
@@ -331,11 +329,10 @@ class Assistant:
                 log.warning("LLM lỗi khi trả lời câu chung: %s", exc)
                 reason = "llm_error"
             return AssistantReply(rules.GENERAL_OFFLINE, "rules", [], [], reason)
-        # người dùng tắt chia sẻ thì câu về dữ liệu do trợ lý luật trả lời, dữ liệu không ra khỏi máy chủ
         # mô hình nhỏ chạy trên máy hay đọc nhầm số liệu ở câu có đáp án cố định, câu đó trả lời bằng mẫu từ
         # kết quả công cụ; mô hình chỉ dùng cho câu mở như xin lời khuyên
         small = self.provider is not None and self.provider.name == "ollama" and intent in FIXED_ANSWER
-        if self.provider is not None and share_data and not small:
+        if self.provider is not None and not small:
             system = SYSTEM_PROMPT.format(
                 today=kit.now.date().isoformat(), currency=snapshot.currency, off_topic=rules.OFF_TOPIC
             )

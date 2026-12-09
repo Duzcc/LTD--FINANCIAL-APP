@@ -87,7 +87,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
   Map<String, double> rates = Map.of(defaultRates);
   String displayName = 'Bạn';
   bool hideBalance = false;
-  bool aiDataSharing = true;
   @override
   bool excludeSavingsFromTotal = false;
   bool remindersEnabled = false, debtReminders = true;
@@ -160,7 +159,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     displayName = 'Bạn';
     currency = 'VND';
     hideBalance = false;
-    aiDataSharing = true;
     excludeSavingsFromTotal = false;
   }
 
@@ -237,7 +235,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     displayName = j['displayName'] ?? 'Bạn';
     currency = j['currency'] ?? 'VND';
     hideBalance = j['hideBalance'] ?? false;
-    aiDataSharing = j['aiDataSharing'] != false;
     excludeSavingsFromTotal = j['excludeSavingsFromTotal'] == true;
     _changes.restore((j['dirty'] as List?) ?? const []);
     _profileDirty = j['profileDirty'] == true;
@@ -262,7 +259,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
         'displayName': displayName,
         'currency': currency,
         'hideBalance': hideBalance,
-        'aiDataSharing': aiDataSharing,
         'excludeSavingsFromTotal': excludeSavingsFromTotal,
         'dirty': _changes.keys,
         'profileDirty': _profileDirty,
@@ -370,13 +366,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
     if (name != null && name.trim().isNotEmpty) displayName = name.trim();
     currency = unit ?? currency;
     hideBalance = hidden ?? hideBalance;
-    _markProfile();
-    _changed();
-  }
-
-  void setAiDataSharing(bool on) {
-    if (aiDataSharing == on) return;
-    aiDataSharing = on;
     _markProfile();
     _changed();
   }
@@ -694,7 +683,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
       displayName = '${user['name'] ?? displayName}';
       currency = '${user['currency'] ?? currency}';
       hideBalance = user['hideBalance'] == true;
-      aiDataSharing = user['aiDataSharing'] != false;
       if (user['rates'] is Map) rates = _readRates(user['rates']);
       final current = session;
       if (current != null && user['emailVerified'] != null) {
@@ -757,7 +745,6 @@ class FinanceProvider extends ChangeNotifier with LedgerQueries, LedgerRules imp
         if (validateName(displayName) == null) 'name': displayName,
         'currency': currency,
         'hideBalance': hideBalance,
-        'aiDataSharing': aiDataSharing,
         'rates': rates,
       });
     } catch (_) {

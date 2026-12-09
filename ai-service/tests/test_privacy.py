@@ -60,14 +60,8 @@ async def test_mo_hinh_ngoai_khong_thay_ten_that(monkeypatch):
     assert r.provider == "openai" and r.reply == "Linh còn nợ bạn."
 
 
-@pytest.mark.anyio
-async def test_tat_chia_se_thi_khong_goi_mo_hinh_ngoai(monkeypatch):
-    def handler(request: httpx.Request) -> httpx.Response:
-        raise AssertionError("không được gửi dữ liệu ra ngoài")
-
-    _settings(monkeypatch)
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        r = await Assistant(http).chat(
-            snap(), [{"role": "user", "content": "tháng này chi bao nhiêu"}], share_data=False
-        )
-    assert r.provider == "rules" and r.reply
+def test_giau_email_va_so_dien_thoai_tai_khoan():
+    a = Aliases([])
+    hidden = a.mask("chuyển khoản 0123456789012 cho ban@gmail.com, gọi 0912 345 678, tiền 1.500.000đ ngày 2026-10-17")
+    assert "0123456789012" not in hidden and "ban@gmail.com" not in hidden and "0912 345 678" not in hidden
+    assert "1.500.000đ" in hidden and "2026-10-17" in hidden
